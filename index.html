@@ -1,966 +1,292 @@
-<!DOCTYPE html>
-<html lang="th">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>XAU/USD AI Signal Scanner</title>
-    <!-- สคริปต์ Telegram WebApp SDK สำหรับเปิดแบบเต็มจอบน Telegram -->
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Prompt:wght@300;400;600;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg-main: #0d0e12;
-            --bg-card: #16181f;
-            --bg-card-inner: #1e212b;
-            --accent: #ff9800;
-            --accent-glow: rgba(255, 152, 0, 0.35);
-            --buy-color: #00e676;
-            --buy-bg: rgba(0, 230, 118, 0.12);
-            --sell-color: #ff3d57;
-            --sell-bg: rgba(255, 61, 87, 0.12);
-            --text-primary: #f3f4f6;
-            --text-secondary: #9ca3af;
-            --border-color: #262936;
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        body {
-            background-color: var(--bg-main);
-            color: var(--text-primary);
-            font-family: 'Prompt', sans-serif;
-            min-height: 100vh;
-            padding: 14px 14px 32px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 440px;
-            display: flex;
-            flex-direction: column;
-            gap: 14px;
-        }
-
-        /* Header & Live Clock */
-        .header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 14px;
-            padding: 12px 16px;
-        }
-
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .live-dot {
-            width: 9px;
-            height: 9px;
-            background-color: var(--buy-color);
-            border-radius: 50%;
-            box-shadow: 0 0 8px var(--buy-color);
-            animation: pulseDot 1.5s infinite;
-        }
-
-        @keyframes pulseDot {
-            0%, 100% { opacity: 1; transform: scale(1); }
-            50% { opacity: 0.4; transform: scale(0.8); }
-        }
-
-        .brand-title {
-            font-weight: 700;
-            font-size: 16px;
-            letter-spacing: 0.5px;
-        }
-
-        .brand-title span {
-            color: var(--accent);
-        }
-
-        .clock-box {
-            text-align: right;
-            font-family: 'JetBrains Mono', monospace;
-        }
-
-        .clock-time {
-            font-size: 14px;
-            font-weight: 700;
-            color: var(--accent);
-        }
-
-        .clock-zone {
-            font-size: 10px;
-            color: var(--text-secondary);
-        }
-
-        /* Price Ticker Card */
-        .ticker-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            padding: 16px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .pair-info h2 {
-            font-size: 20px;
-            font-weight: 700;
-            color: #fff;
-        }
-
-        .pair-info p {
-            font-size: 12px;
-            color: var(--text-secondary);
-        }
-
-        .price-display {
-            text-align: right;
-            font-family: 'JetBrains Mono', monospace;
-        }
-
-        .live-price {
-            font-size: 26px;
-            font-weight: 800;
-            color: var(--accent);
-            letter-spacing: -0.5px;
-        }
-
-        .price-status {
-            font-size: 11px;
-            color: var(--buy-color);
-        }
-
-        /* Timeframe Selector */
-        .tf-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 8px;
-            background: var(--bg-card);
-            padding: 6px;
-            border-radius: 14px;
-            border: 1px solid var(--border-color);
-        }
-
-        .tf-btn {
-            background: transparent;
-            border: none;
-            color: var(--text-secondary);
-            font-family: 'JetBrains Mono', monospace;
-            font-weight: 700;
-            font-size: 14px;
-            padding: 10px 0;
-            border-radius: 10px;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
-
-        .tf-btn.active {
-            background: var(--accent);
-            color: #0d0e12;
-            box-shadow: 0 4px 12px var(--accent-glow);
-        }
-
-        /* Scan Section */
-        .scan-section {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 20px;
-            padding: 24px 16px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 20px;
-        }
-
-        .scan-btn-wrapper {
-            position: relative;
-            width: 150px;
-            height: 150px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .scan-ring {
-            position: absolute;
-            width: 100%;
-            height: 100%;
-            border-radius: 50%;
-            border: 2px dashed rgba(255, 152, 0, 0.45);
-            animation: spinSlow 12s linear infinite;
-        }
-
-        @keyframes spinSlow {
-            100% { transform: rotate(360deg); }
-        }
-
-        .scan-btn {
-            width: 126px;
-            height: 126px;
-            border-radius: 50%;
-            background: radial-gradient(circle at 30% 30%, #ffb74d, #ff9800 65%, #e65100);
-            border: 4px solid #262936;
-            color: #0d0e12;
-            font-family: 'JetBrains Mono', monospace;
-            font-weight: 800;
-            font-size: 22px;
-            letter-spacing: 1px;
-            cursor: pointer;
-            box-shadow: 0 0 28px var(--accent-glow);
-            transition: transform 0.15s ease, box-shadow 0.2s ease;
-            z-index: 2;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .scan-btn:active {
-            transform: scale(0.94);
-        }
-
-        .scan-btn:disabled {
-            opacity: 0.8;
-            cursor: not-allowed;
-        }
-
-        .scan-sub {
-            font-size: 9px;
-            font-weight: 800;
-            opacity: 0.9;
-            margin-top: 3px;
-        }
-
-        /* 4-Step Progress Bar */
-        .steps-container {
-            width: 100%;
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 6px;
-        }
-
-        .step-item {
-            background: var(--bg-card-inner);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            padding: 8px 4px;
-            text-align: center;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 10px;
-            font-weight: 700;
-            color: var(--text-secondary);
-            transition: all 0.25s ease;
-        }
-
-        .step-item.active {
-            border-color: var(--accent);
-            color: var(--accent);
-            background: rgba(255, 152, 0, 0.12);
-            box-shadow: 0 0 10px rgba(255, 152, 0, 0.25);
-        }
-
-        .step-item.done {
-            border-color: var(--buy-color);
-            color: var(--buy-color);
-            background: rgba(0, 230, 118, 0.08);
-        }
-
-        /* Result Card */
-        .result-card {
-            display: none;
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 18px;
-            padding: 18px;
-            flex-direction: column;
-            gap: 14px;
-            animation: slideUp 0.35s ease;
-        }
-
-        @keyframes slideUp {
-            from { opacity: 0; transform: translateY(14px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        .result-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding-bottom: 12px;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .signal-badge {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 20px;
-            font-weight: 800;
-            padding: 6px 16px;
-            border-radius: 10px;
-            letter-spacing: 1px;
-        }
-
-        .signal-badge.BUY {
-            background: var(--buy-bg);
-            color: var(--buy-color);
-            border: 1px solid var(--buy-color);
-        }
-
-        .signal-badge.SELL {
-            background: var(--sell-bg);
-            color: var(--sell-color);
-            border: 1px solid var(--sell-color);
-        }
-
-        .confidence-box {
-            text-align: right;
-        }
-
-        .conf-label {
-            font-size: 11px;
-            color: var(--text-secondary);
-        }
-
-        .conf-value {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 18px;
-            font-weight: 800;
-            color: var(--accent);
-        }
-
-        /* Levels Grid */
-        .levels-grid {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 10px;
-        }
-
-        .level-box {
-            background: var(--bg-card-inner);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 12px;
-        }
-
-        .level-title {
-            font-size: 11px;
-            color: var(--text-secondary);
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 4px;
-        }
-
-        .level-price {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 17px;
-            font-weight: 700;
-            color: #fff;
-        }
-
-        .pts-tag {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 10px;
-            padding: 1px 6px;
-            border-radius: 4px;
-            font-weight: 700;
-        }
-
-        .pts-sl { background: var(--sell-bg); color: var(--sell-color); }
-        .pts-tp { background: var(--buy-bg); color: var(--buy-color); }
-
-        /* Technical Reasons */
-        .reasons-box {
-            background: var(--bg-card-inner);
-            border-radius: 12px;
-            padding: 12px;
-            border-left: 3px solid var(--accent);
-        }
-
-        .reasons-title {
-            font-size: 12px;
-            font-weight: 600;
-            color: var(--accent);
-            margin-bottom: 6px;
-        }
-
-        .reasons-list {
-            list-style: none;
-            display: flex;
-            flex-direction: column;
-            gap: 5px;
-        }
-
-        .reasons-list li {
-            font-size: 12px;
-            color: #d1d5db;
-            line-height: 1.4;
-            padding-left: 14px;
-            position: relative;
-        }
-
-        .reasons-list li::before {
-            content: "•";
-            color: var(--accent);
-            position: absolute;
-            left: 0;
-            font-weight: bold;
-        }
-
-        /* Session Results Summary */
-        .session-card {
-            background: var(--bg-card);
-            border: 1px solid var(--border-color);
-            border-radius: 16px;
-            padding: 14px 16px;
-        }
-
-        .session-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 10px;
-        }
-
-        .session-header h3 {
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--text-secondary);
-        }
-
-        .session-stats {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 8px;
-            text-align: center;
-        }
-
-        .stat-box {
-            background: var(--bg-card-inner);
-            padding: 10px 6px;
-            border-radius: 10px;
-        }
-
-        .stat-num {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 16px;
-            font-weight: 800;
-        }
-
-        .stat-label {
-            font-size: 10px;
-            color: var(--text-secondary);
-            margin-top: 2px;
-        }
-
-        .error-toast {
-            display: none;
-            background: var(--sell-bg);
-            border: 1px solid var(--sell-color);
-            color: #ffb4be;
-            padding: 12px;
-            border-radius: 12px;
-            font-size: 12px;
-            text-align: center;
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <!-- Header -->
-        <div class="header">
-            <div class="brand">
-                <div class="live-dot"></div>
-                <div class="brand-title">GOLD <span>AI SCANNER</span></div>
-            </div>
-            <div class="clock-box">
-                <div class="clock-time" id="thClock">--:--:--</div>
-                <div class="clock-zone">BANGKOK (GMT+7)</div>
-            </div>
-        </div>
-
-        <!-- Live Price Ticker -->
-        <div class="ticker-card">
-            <div class="pair-info">
-                <h2>XAU/USD</h2>
-                <p>Gold Spot / US Dollar</p>
-            </div>
-            <div class="price-display">
-                <div class="live-price" id="livePrice">----.--</div>
-                <div class="price-status" id="priceStatus">● LIVE MARKET</div>
-            </div>
-        </div>
-
-        <!-- Timeframe Selector (Default 1m) -->
-        <div class="tf-grid">
-            <button class="tf-btn active" data-tf="1m">1m</button>
-            <button class="tf-btn" data-tf="5m">5m</button>
-            <button class="tf-btn" data-tf="15m">15m</button>
-            <button class="tf-btn" data-tf="1h">1h</button>
-        </div>
-
-        <!-- Error Message -->
-        <div class="error-toast" id="errorToast"></div>
-
-        <!-- Central Scan Button & Countdown Steps -->
-        <div class="scan-section">
-            <div class="scan-btn-wrapper">
-                <div class="scan-ring" id="scanRing"></div>
-                <button class="scan-btn" id="scanBtn">
-                    <span id="scanBtnText">SCAN</span>
-                    <span class="scan-sub" id="scanBtnSub">TAP TO ANALYZE</span>
-                </button>
-            </div>
-
-            <div class="steps-container">
-                <div class="step-item" id="step-1">1. MARKET</div>
-                <div class="step-item" id="step-2">2. INDICATORS</div>
-                <div class="step-item" id="step-3">3. ANALYSIS</div>
-                <div class="step-item" id="step-4">4. SIGNAL</div>
-            </div>
-        </div>
-
-        <!-- Signal Result Card -->
-        <div class="result-card" id="resultCard">
-            <div class="result-header">
-                <div>
-                    <span class="signal-badge BUY" id="signalBadge">BUY</span>
-                    <span style="font-size: 12px; color: var(--text-secondary); margin-left: 8px;" id="resTf">M1</span>
-                </div>
-                <div class="confidence-box">
-                    <div class="conf-label">AI CONFIDENCE</div>
-                    <div class="conf-value" id="resConf">--%</div>
-                </div>
-            </div>
-
-            <div class="levels-grid">
-                <div class="level-box">
-                    <div class="level-title"><span>ENTRY PRICE</span></div>
-                    <div class="level-price" id="resEntry" style="color: var(--accent);">----.--</div>
-                </div>
-                <div class="level-box">
-                    <div class="level-title">
-                        <span>STOP LOSS</span>
-                        <span class="pts-tag pts-sl" id="resSlPts">-0 PTS</span>
-                    </div>
-                    <div class="level-price" id="resSl" style="color: var(--sell-color);">----.--</div>
-                </div>
-                <div class="level-box">
-                    <div class="level-title">
-                        <span>TP 1 (RR 1:1)</span>
-                        <span class="pts-tag pts-tp" id="resTp1Pts">+0 PTS</span>
-                    </div>
-                    <div class="level-price" id="resTp1" style="color: var(--buy-color);">----.--</div>
-                </div>
-                <div class="level-box">
-                    <div class="level-title">
-                        <span>TP 2 (RR 1:2)</span>
-                        <span class="pts-tag pts-tp" id="resTp2Pts">+0 PTS</span>
-                    </div>
-                    <div class="level-price" id="resTp2" style="color: var(--buy-color);">----.--</div>
-                </div>
-            </div>
-
-            <div class="reasons-box">
-                <div class="reasons-title">เหตุผลทางเทคนิค (Technical Confluence)</div>
-                <ul class="reasons-list" id="reasonsList"></ul>
-            </div>
-        </div>
-
-        <!-- Session Results Box -->
-        <div class="session-card">
-            <div class="session-header">
-                <h3>SESSION RESULTS</h3>
-                <span style="font-size: 11px; color: var(--accent);" id="lastScanTime">Ready</span>
-            </div>
-            <div class="session-stats">
-                <div class="stat-box">
-                    <div class="stat-num" id="statTotal" style="color: #fff;">0</div>
-                    <div class="stat-label">TOTAL SCANS</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-num" id="statBuy" style="color: var(--buy-color);">0</div>
-                    <div class="stat-label">BUY SIGNALS</div>
-                </div>
-                <div class="stat-box">
-                    <div class="stat-num" id="statSell" style="color: var(--sell-color);">0</div>
-                    <div class="stat-label">SELL SIGNALS</div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <script>
-        // ==========================================
-        // ใส่ TWELVE DATA API KEY ของคุณตรงนี้
-        // ==========================================
-        const TWELVE_DATA_API_KEY = "4cf8926373f6418b9cbf88c4c8ae7f32";
-
-        const TIMEFRAME_MAP = {
-            "1m": "1min",
-            "5m": "5min",
-            "15m": "15min",
-            "1h": "1h"
-        };
-
-        // 1. ตั้งค่า Telegram WebApp SDK ให้เปิดแบบเต็มจอสมบูรณ์
-        const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-        if (tg) {
-            tg.ready();
-            tg.expand();
-            if (tg.setHeaderColor) tg.setHeaderColor('#0d0e12');
-            if (tg.setBackgroundColor) tg.setBackgroundColor('#0d0e12');
-        }
-
-        // 2. นาฬิกาเวลาประเทศไทย (GMT+7) เรียลไทม์ตรงกับเวลาจริง
-        function updateThailandClock() {
-            const now = new Date();
-            const options = {
-                timeZone: 'Asia/Bangkok',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: false
-            };
-            document.getElementById('thClock').textContent = now.toLocaleTimeString('th-TH', options);
-        }
-        setInterval(updateThailandClock, 1000);
-        updateThailandClock();
-
-        // 3. ดึงราคา XAU/USD ปัจจุบันจาก Twelve Data API
-        async function fetchLivePrice() {
-            if (!TWELVE_DATA_API_KEY || TWELVE_DATA_API_KEY === "YOUR_TWELVE_DATA_API_KEY") {
-                document.getElementById('priceStatus').textContent = "● ใส่ API KEY ก่อนใช้งาน";
-                document.getElementById('priceStatus').style.color = "#ff9800";
-                return;
-            }
-            try {
-                const url = `https://api.twelvedata.com/price?symbol=XAU/USD&apikey=${TWELVE_DATA_API_KEY}`;
-                const response = await fetch(url);
-                const data = await response.json();
-                if (data.price) {
-                    document.getElementById('livePrice').textContent = parseFloat(data.price).toFixed(2);
-                    document.getElementById('priceStatus').textContent = "● LIVE MARKET";
-                    document.getElementById('priceStatus').style.color = "#00e676";
-                }
-            } catch (err) {
-                console.error('Price fetch error:', err);
-            }
-        }
-        fetchLivePrice();
-        setInterval(fetchLivePrice, 20000); // อัปเดตราคาทุก 20 วินาทีเพื่อประหยัดโควตา API
-
-        // 4. ฟังก์ชันคำนวณอินดิเคเตอร์จริง (EMA, RSI 14, ATR 14) ด้วย JavaScript
-        function calculateEMA(closes, period) {
-            const k = 2 / (period + 1);
-            let emaArray = [closes[0]];
-            for (let i = 1; i < closes.length; i++) {
-                emaArray.push(closes[i] * k + emaArray[i - 1] * (1 - k));
-            }
-            return emaArray;
-        }
-
-        function calculateRSI(closes, period = 14) {
-            let gains = 0, losses = 0;
-            for (let i = 1; i <= period; i++) {
-                const diff = closes[i] - closes[i - 1];
-                if (diff >= 0) gains += diff;
-                else losses -= diff;
-            }
-            let avgGain = gains / period;
-            let avgLoss = losses / period;
-
-            for (let i = period + 1; i < closes.length; i++) {
-                const diff = closes[i] - closes[i - 1];
-                const gain = diff > 0 ? diff : 0;
-                const loss = diff < 0 ? -diff : 0;
-                avgGain = (avgGain * (period - 1) + gain) / period;
-                avgLoss = (avgLoss * (period - 1) + loss) / period;
-            }
-            if (avgLoss === 0) return 100;
-            const rs = avgGain / avgLoss;
-            return 100 - (100 / (1 + rs));
-        }
-
-        function calculateATR(candles, period = 14) {
-            let trList = [];
-            for (let i = 1; i < candles.length; i++) {
-                const high = candles[i].high;
-                const low = candles[i].low;
-                const prevClose = candles[i - 1].close;
-                const tr = Math.max(
-                    high - low,
-                    Math.abs(high - prevClose),
-                    Math.abs(low - prevClose)
-                );
-                trList.push(tr);
-            }
-            let atr = trList.slice(0, period).reduce((a, b) => a + b, 0) / period;
-            for (let i = period; i < trList.length; i++) {
-                atr = (atr * (period - 1) + trList[i]) / period;
-            }
-            return atr;
-        }
-
-        // 5. ฟังก์ชันวิเคราะห์สัญญาณเทรด XAU/USD
-        async function analyzeMarketSignal(tfParam) {
-            if (!TWELVE_DATA_API_KEY || TWELVE_DATA_API_KEY === "YOUR_TWELVE_DATA_API_KEY") {
-                throw new Error("กรุณาใส่ Twelve Data API Key ในโค้ดบรรทัดที่ 484 ก่อนใช้งาน");
-            }
-
-            const interval = TIMEFRAME_MAP[tfParam] || "1min";
-            const tsUrl = `https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=${interval}&outputsize=60&apikey=${TWELVE_DATA_API_KEY}`;
-            const priceUrl = `https://api.twelvedata.com/price?symbol=XAU/USD&apikey=${TWELVE_DATA_API_KEY}`;
-
-            const [tsRes, priceRes] = await Promise.all([
-                fetch(tsUrl).then(r => r.json()),
-                fetch(priceUrl).then(r => r.json())
-            ]);
-
-            if (!tsRes.values) {
-                throw new Error(tsRes.message || "ไม่สามารถดึงข้อมูลกราฟได้ (ตรวจสอบ API Key หรือโควตา API)");
-            }
-
-            // เรียงแท่งเทียนจากอดีต -> ปัจจุบัน
-            const candles = tsRes.values.reverse().map(c => ({
-                open: parseFloat(c.open),
-                high: parseFloat(c.high),
-                low: parseFloat(c.low),
-                close: parseFloat(c.close)
-            }));
-
-            const closes = candles.map(c => c.close);
-            const ema9Arr = calculateEMA(closes, 9);
-            const ema21Arr = calculateEMA(closes, 21);
-
-            const ema9 = ema9Arr[ema9Arr.length - 1];
-            const prevEma9 = ema9Arr[ema9Arr.length - 2];
-            const ema21 = ema21Arr[ema21Arr.length - 1];
-            const prevEma21 = ema21Arr[ema21Arr.length - 2];
-            const rsi = calculateRSI(closes, 14);
-            const atr = calculateATR(candles, 14);
-
-            const currentPrice = priceRes.price ? parseFloat(priceRes.price) : closes[closes.length - 1];
-
-            let direction = "BUY";
-            let confidence = 65;
-            let reasons = [];
-
-            if (ema9 > ema21) {
-                direction = "BUY";
-                reasons.push(`EMA 9 (${ema9.toFixed(2)}) ตัดขึ้นเหนือ EMA 21 (${ema21.toFixed(2)}) ยืนยันโมเมนตัมขาขึ้น`);
-                confidence += 10;
-                if (prevEma9 <= prevEma21) {
-                    reasons.push("เกิดสัญญาณ Golden Cross ระยะสั้นในแท่งเทียนล่าสุด");
-                    confidence += 8;
-                }
-            } else {
-                direction = "SELL";
-                reasons.push(`EMA 9 (${ema9.toFixed(2)}) ตัดลงต่ำกว่า EMA 21 (${ema21.toFixed(2)}) ยืนยันแรงกดดันขาลง`);
-                confidence += 10;
-                if (prevEma9 >= prevEma21) {
-                    reasons.push("เกิดสัญญาณ Death Cross ระยะสั้นในแท่งเทียนล่าสุด");
-                    confidence += 8;
-                }
-            }
-
-            if (direction === "BUY") {
-                if (rsi >= 50 && rsi <= 68) {
-                    reasons.push(`RSI(14) อยู่ที่ ${rsi.toFixed(1)} มีแรงซื้อสนับสนุนและยังไม่เข้าเขต Overbought`);
-                    confidence += 9;
-                } else if (rsi < 35) {
-                    reasons.push(`RSI(14) อยู่ที่ ${rsi.toFixed(1)} เข้าเขต Oversold มีโอกาสดีดตัวกลับ (Reversal)`);
-                    confidence += 7;
-                } else {
-                    reasons.push(`RSI(14) อยู่ที่ ${rsi.toFixed(1)} เคลื่อนไหวตามแรงส่งตลาด`);
-                }
-            } else {
-                if (rsi >= 32 && rsi <= 50) {
-                    reasons.push(`RSI(14) อยู่ที่ ${rsi.toFixed(1)} มีแรงขายต่อเนื่องและยังไม่เข้าเขต Oversold`);
-                    confidence += 9;
-                } else if (rsi > 65) {
-                    reasons.push(`RSI(14) อยู่ที่ ${rsi.toFixed(1)} เข้าเขต Overbought มีโอกาสย่อตัวลง`);
-                    confidence += 7;
-                } else {
-                    reasons.push(`RSI(14) อยู่ที่ ${rsi.toFixed(1)} เคลื่อนไหวตามแรงกดดันตลาด`);
-                }
-            }
-
-            // กำหนดระยะ SL ขั้นต่ำตาม Timeframe ($1.00 = 100 จุด)
-            const minSlDollars = { "1m": 1.50, "5m": 2.50, "15m": 4.00, "1h": 7.00 };
-            const slDistance = Math.max(atr * 1.5, minSlDollars[tfParam] || 1.50);
-            const tp1Distance = slDistance * 1.0; // RR 1:1
-            const tp2Distance = slDistance * 2.0; // RR 1:2
-
-            const entry = currentPrice;
-            const sl = direction === "BUY" ? entry - slDistance : entry + slDistance;
-            const tp1 = direction === "BUY" ? entry + tp1Distance : entry - tp1Distance;
-            const tp2 = direction === "BUY" ? entry + tp2Distance : entry - tp2Distance;
-
-            const slPoints = Math.round(slDistance * 100);
-            const tp1Points = Math.round(tp1Distance * 100);
-            const tp2Points = Math.round(tp2Distance * 100);
-
-            reasons.push(`ความผันผวน ATR(14) = $${atr.toFixed(2)} คำนวณระยะ SL ที่ ${slPoints} จุด`);
-            confidence = Math.min(confidence, 96);
-
-            return {
-                timeframe: tfParam.toUpperCase(),
-                direction,
-                entry: entry.toFixed(2),
-                sl: sl.toFixed(2),
-                tp1: tp1.toFixed(2),
-                tp2: tp2.toFixed(2),
-                sl_points: slPoints,
-                tp1_points: tp1Points,
-                tp2_points: tp2Points,
-                confidence,
-                reasons
-            };
-        }
-
-        // 6. ระบบเลือก Timeframe
-        let selectedTf = '1m';
-        const tfButtons = document.querySelectorAll('.tf-btn');
-        tfButtons.forEach(btn => {
-            btn.addEventListener('click', () => {
-                if (isScanning) return;
-                tfButtons.forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                selectedTf = btn.dataset.tf;
-                if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
-            });
-        });
-
-        // 7. ระบบกดปุ่ม SCAN + ตัวนับถอยหลังและอนิเมชัน 4 ขั้นตอน
-        let isScanning = false;
-        let sessionStats = { total: 0, buy: 0, sell: 0 };
-
-        const scanBtn = document.getElementById('scanBtn');
-        const scanBtnText = document.getElementById('scanBtnText');
-        const scanBtnSub = document.getElementById('scanBtnSub');
-        const resultCard = document.getElementById('resultCard');
-        const errorToast = document.getElementById('errorToast');
-
-        const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
-
-        function resetSteps() {
-            for (let i = 1; i <= 4; i++) {
-                const el = document.getElementById(`step-${i}`);
-                el.classList.remove('active', 'done');
-            }
-        }
-
-        scanBtn.addEventListener('click', async () => {
-            if (isScanning) return;
-            isScanning = true;
-            scanBtn.disabled = true;
-            errorToast.style.display = 'none';
-            resultCard.style.display = 'none';
-            resetSteps();
-
-            if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
-
-            // เริ่มดึงข้อมูลและวิเคราะห์ควบคู่กับตัวนับถอยหลัง 4 ขั้นตอน
-            const analysisPromise = analyzeMarketSignal(selectedTf);
-
-            // Step 1: MARKET (04s)
-            document.getElementById('step-1').classList.add('active');
-            scanBtnText.textContent = '04s';
-            scanBtnSub.textContent = 'FETCHING MARKET';
-            await sleep(700);
-            document.getElementById('step-1').classList.replace('active', 'done');
-
-            // Step 2: INDICATORS (03s)
-            document.getElementById('step-2').classList.add('active');
-            scanBtnText.textContent = '03s';
-            scanBtnSub.textContent = 'EMA / RSI / ATR';
-            await sleep(700);
-            document.getElementById('step-2').classList.replace('active', 'done');
-
-            // Step 3: ANALYSIS (02s)
-            document.getElementById('step-3').classList.add('active');
-            scanBtnText.textContent = '02s';
-            scanBtnSub.textContent = 'AI CONFLUENCE';
-            await sleep(700);
-            document.getElementById('step-3').classList.replace('active', 'done');
-
-            // Step 4: SIGNAL (01s)
-            document.getElementById('step-4').classList.add('active');
-            scanBtnText.textContent = '01s';
-            scanBtnSub.textContent = 'GENERATING';
-
-            try {
-                const data = await analysisPromise;
-                await sleep(400);
-                document.getElementById('step-4').classList.replace('active', 'done');
-
-                renderResult(data);
-                if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-            } catch (err) {
-                resetSteps();
-                errorToast.textContent = err.message || 'เกิดข้อผิดพลาดในการเชื่อมต่อตลาด';
-                errorToast.style.display = 'block';
-                if (tg && tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('error');
-            } finally {
-                isScanning = false;
-                scanBtn.disabled = false;
-                scanBtnText.textContent = 'SCAN';
-                scanBtnSub.textContent = 'TAP TO ANALYZE';
-            }
-        });
-
-        function renderResult(data) {
-            document.getElementById('livePrice').textContent = data.entry;
-
-            const badge = document.getElementById('signalBadge');
-            badge.textContent = data.direction;
-            badge.className = `signal-badge ${data.direction}`;
-
-            document.getElementById('resTf').textContent = `TF: ${data.timeframe}`;
-            document.getElementById('resConf').textContent = `${data.confidence}%`;
-
-            document.getElementById('resEntry').textContent = data.entry;
-            document.getElementById('resSl').textContent = data.sl;
-            document.getElementById('resTp1').textContent = data.tp1;
-            document.getElementById('resTp2').textContent = data.tp2;
-
-            document.getElementById('resSlPts').textContent = `-${data.sl_points} PTS`;
-            document.getElementById('resTp1Pts').textContent = `+${data.tp1_points} PTS`;
-            document.getElementById('resTp2Pts').textContent = `+${data.tp2_points} PTS`;
-
-            const reasonsList = document.getElementById('reasonsList');
-            reasonsList.innerHTML = '';
-            data.reasons.forEach(reason => {
-                const li = document.createElement('li');
-                li.textContent = reason;
-                reasonsList.appendChild(li);
-            });
-
-            sessionStats.total += 1;
-            if (data.direction === 'BUY') sessionStats.buy += 1;
-            if (data.direction === 'SELL') sessionStats.sell += 1;
-
-            document.getElementById('statTotal').textContent = sessionStats.total;
-            document.getElementById('statBuy').textContent = sessionStats.buy;
-            document.getElementById('statSell').textContent = sessionStats.sell;
-            document.getElementById('lastScanTime').textContent = `Last: ${document.getElementById('thClock').textContent}`;
-
-            resultCard.style.display = 'flex';
-        }
-    </script>
-</body>
-</html>
+import asyncio
+import os
+from datetime import datetime, timedelta, timezone
+import numpy as np
+import pandas as pd
+import requests
+from aiohttp import web
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import (
+    Application,
+    CallbackQueryHandler,
+    CommandHandler,
+    ContextTypes,
+)
+
+# === ตั้งค่าหลัก ===
+BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "YOUR_TELEGRAM_BOT_TOKEN")
+TWELVE_DATA_API_KEY = os.getenv("TWELVE_DATA_API_KEY", "YOUR_TWELVE_DATA_API_KEY")
+
+# ใส่ Telegram User ID ของผู้ที่อนุญาตให้ใช้งาน เช่น {123456789} (ปล่อยเป็น set() หากต้องการเปิดให้ทุกคน)
+ALLOWED_USER_IDS: set[int] = set()
+
+# ตั้งค่า Webhook สำหรับรับสัญญาณจาก TradingView
+ENABLE_WEBHOOK = True
+WEBHOOK_HOST = "0.0.0.0"
+WEBHOOK_PORT = int(os.getenv("PORT", "8080"))
+WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "CHANGE_THIS_SECRET")
+DEFAULT_ALERT_CHAT_ID = os.getenv("DEFAULT_ALERT_CHAT_ID", "")  # เช่น "-1001234567890" หรือ "123456789"
+
+TZ_BKK = timezone(timedelta(hours=7))
+
+PAIRS = [
+    [("EUR/USD", "EUR/USD"), ("GBP/USD", "GBP/USD")],
+    [("USD/JPY", "USD/JPY"), ("EUR/JPY", "EUR/JPY")],
+    [("AUD/USD", "AUD/USD"), ("USD/CAD", "USD/CAD")],
+    [("EUR/GBP", "EUR/GBP"), ("GBP/JPY", "GBP/JPY")],
+]
+
+
+def is_authorized(user_id: int | None) -> bool:
+    if not ALLOWED_USER_IDS:
+        return True
+    return user_id in ALLOWED_USER_IDS
+
+
+def now_bkk_str() -> str:
+    return datetime.now(TZ_BKK).strftime("%d/%m/%Y %H:%M:%S (GMT+7)")
+
+
+def calculate_rsi(series: pd.Series, period: int = 14) -> pd.Series:
+    delta = series.diff()
+    gain = delta.clip(lower=0)
+    loss = -delta.clip(upper=0)
+    avg_gain = gain.ewm(alpha=1 / period, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1 / period, adjust=False).mean()
+    rs = avg_gain / avg_loss.replace(0, np.nan)
+    return 100 - (100 / (1 + rs))
+
+
+def analyze_pair(symbol: str, interval: str) -> dict:
+    url = "https://api.twelvedata.com/time_series"
+    params = {
+        "symbol": symbol,
+        "interval": interval,
+        "outputsize": 60,
+        "apikey": TWELVE_DATA_API_KEY,
+    }
+    resp = requests.get(url, params=params, timeout=15)
+    data = resp.json()
+
+    if "values" not in data:
+        msg = data.get("message", "ไม่สามารถดึงข้อมูลราคาได้ (ตรวจ API Key หรือโควตา)")
+        raise RuntimeError(msg)
+
+    df = pd.DataFrame(data["values"])
+    df = df.iloc[::-1].reset_index(drop=True)
+    for col in ["open", "high", "low", "close"]:
+        df[col] = df[col].astype(float)
+
+    close = df["close"]
+    ema9 = close.ewm(span=9, adjust=False).mean()
+    ema21 = close.ewm(span=21, adjust=False).mean()
+    rsi14 = calculate_rsi(close, 14)
+
+    ema12 = close.ewm(span=12, adjust=False).mean()
+    ema26 = close.ewm(span=26, adjust=False).mean()
+    macd_line = ema12 - ema26
+    signal_line = macd_line.ewm(span=9, adjust=False).mean()
+
+    last_close = float(close.iloc[-1])
+    last_ema9 = float(ema9.iloc[-1])
+    last_ema21 = float(ema21.iloc[-1])
+    last_rsi = float(rsi14.iloc[-1])
+    last_macd = float(macd_line.iloc[-1])
+    last_sig = float(signal_line.iloc[-1])
+
+    if last_ema9 > last_ema21 and last_close > last_ema9:
+        ma_status = "BUY"
+    elif last_ema9 < last_ema21 and last_close < last_ema9:
+        ma_status = "SELL"
+    else:
+        ma_status = "NEUTRAL"
+
+    bullish_osc = (45 < last_rsi < 70) or (last_macd > last_sig)
+    bearish_osc = (30 < last_rsi < 55) or (last_macd < last_sig)
+
+    if ma_status == "BUY" and bullish_osc and last_rsi < 75:
+        final_signal = "🟢 BUY (CALL)"
+        advice = "แนวโน้มและโมเมนตัมสอดคล้องฝั่งขึ้น"
+    elif ma_status == "SELL" and bearish_osc and last_rsi > 25:
+        final_signal = "🔴 SELL (PUT)"
+        advice = "แนวโน้มและโมเมนตัมสอดคล้องฝั่งลง"
+    else:
+        final_signal = "🔵 WAIT (งดเข้าเทรด)"
+        advice = "สัญญาณไม่สอดคล้องกันหรืออยู่ในโซนพักตัว"
+
+    return {
+        "price": last_close,
+        "ma_status": ma_status,
+        "rsi": last_rsi,
+        "macd_bias": "Bullish" if last_macd > last_sig else "Bearish",
+        "final_signal": final_signal,
+        "advice": advice,
+    }
+
+
+def pair_keyboard(interval: str = "5min") -> InlineKeyboardMarkup:
+    rows = []
+    for row in PAIRS:
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{label} ({interval})",
+                callback_data=f"sig|{val}|{interval}",
+            )
+            for label, val in row
+        ])
+    rows.append([
+        InlineKeyboardButton(text="⏱ สลับเป็น 1M", callback_data="tf|1min"),
+        InlineKeyboardButton(text="⏱ สลับเป็น 5M", callback_data="tf|5min"),
+    ])
+    return InlineKeyboardMarkup(rows)
+
+
+async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if not is_authorized(user.id if user else None):
+        await update.message.reply_text("⛔ คุณไม่ได้รับอนุญาตให้ใช้งานบอทนี้")
+        return
+
+    text = (
+        "📊 <b>IQ Option Signal Bot (All-in-One)</b>\n"
+        f"🕒 เวลาอัปเดต: <code>{now_bkk_str()}</code>\n"
+        "เลือกคู่เงินและ Timeframe ด้านล่างเพื่อดูสัญญาณ\n\n"
+        "⚠️ <i>ควรจำกัดความเสี่ยงต่อไม้ (1–2% ของพอร์ต) และระวังความต่างของราคา OTC</i>"
+    )
+    await update.message.reply_text(
+        text, parse_mode="HTML", reply_markup=pair_keyboard("5min")
+    )
+
+
+async def id_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    chat = update.effective_chat
+    await update.message.reply_text(
+        f"🆔 User ID: <code>{user.id if user else '-'}</code>\n"
+        f"💬 Chat ID: <code>{chat.id if chat else '-'}</code>",
+        parse_mode="HTML",
+    )
+
+
+async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    user = update.effective_user
+    if not is_authorized(user.id if user else None):
+        await query.answer("⛔ ไม่มีสิทธิ์ใช้งาน", show_alert=True)
+        return
+
+    await query.answer()
+    parts = query.data.split("|")
+
+    if parts[0] == "tf":
+        new_tf = parts[1]
+        await query.edit_message_text(
+            text=f"เลือกคู่เงินสำหรับ Timeframe <b>{new_tf}</b>:\n🕒 <code>{now_bkk_str()}</code>",
+            parse_mode="HTML",
+            reply_markup=pair_keyboard(new_tf),
+        )
+        return
+
+    if parts[0] == "sig":
+        _, symbol, interval = parts
+        await query.edit_message_text(
+            text=f"⏳ กำลังวิเคราะห์ <b>{symbol}</b> ({interval})...",
+            parse_mode="HTML",
+        )
+        try:
+            res = analyze_pair(symbol, interval)
+            msg = (
+                f"<b>{symbol}</b>\n"
+                f"Timeframe: <b>{interval}</b> | Broker: <b>IQ Option</b>\n"
+                f"🕒 <code>{now_bkk_str()}</code>\n"
+                f"ราคาอ้างอิงล่าสุด: <code>{res['price']:.5f}</code>\n\n"
+                f"📈 Moving Average (EMA 9/21): <b>{res['ma_status']}</b>\n"
+                f"📊 RSI (14): <b>{res['rsi']:.1f}</b> | MACD: <b>{res['macd_bias']}</b>\n\n"
+                f"🎯 สัญญาณ: <b>{res['final_signal']}</b>\n"
+                f"💡 คำแนะนำ: {res['advice']}"
+            )
+        except Exception as exc:
+            msg = (
+                f"❌ วิเคราะห์ <b>{symbol}</b> ไม่สำเร็จ:\n"
+                f"<code>{exc}</code>\n🕒 <code>{now_bkk_str()}</code>"
+            )
+
+        await query.edit_message_text(
+            text=msg,
+            parse_mode="HTML",
+            reply_markup=pair_keyboard(interval),
+        )
+
+
+async def run_all(app: Application) -> None:
+    runners = []
+
+    if ENABLE_WEBHOOK:
+        async def tv_webhook(request: web.Request) -> web.Response:
+            try:
+                payload = await request.json()
+            except Exception:
+                return web.json_response({"ok": False, "error": "invalid json"}, status=400)
+
+            if payload.get("secret") != WEBHOOK_SECRET:
+                return web.json_response({"ok": False, "error": "unauthorized"}, status=401)
+
+            target_chat = payload.get("chat_id") or DEFAULT_ALERT_CHAT_ID
+            if not target_chat:
+                return web.json_response({"ok": False, "error": "missing chat_id"}, status=400)
+
+            symbol = payload.get("symbol", "UNKNOWN")
+            side = str(payload.get("side", "SIGNAL")).upper()
+            tf = payload.get("timeframe", "")
+            note = payload.get("note", "")
+
+            badge = "🟢 BUY (CALL)" if "BUY" in side or "CALL" in side else (
+                "🔴 SELL (PUT)" if "SELL" in side or "PUT" in side else f"⚡ {side}"
+            )
+            text = (
+                f"📡 <b>TradingView Alert → IQ Option</b>\n"
+                f"คู่เงิน: <b>{symbol}</b> {f'({tf})' if tf else ''}\n"
+                f"สัญญาณ: <b>{badge}</b>\n"
+                f"🕒 <code>{now_bkk_str()}</code>"
+                f"{f'\n📝 {note}' if note else ''}"
+            )
+            await app.bot.send_message(chat_id=target_chat, text=text, parse_mode="HTML")
+            return web.json_response({"ok": True})
+
+        web_app = web.Application()
+        web_app.router.add_post("/webhook", tv_webhook)
+        runner = web.AppRunner(web_app)
+        await runner.setup()
+        site = web.TCPSite(runner, WEBHOOK_HOST, WEBHOOK_PORT)
+        await site.start()
+        runners.append(runner)
+        print(f"Webhook server listening on http://{WEBHOOK_HOST}:{WEBHOOK_PORT}/webhook")
+
+    async with app:
+        await app.start()
+        await app.updater.start_polling(allowed_updates=Update.ALL_TYPES)
+        print("Telegram bot polling started...")
+        try:
+            while True:
+                await asyncio.sleep(3600)
+        finally:
+            await app.updater.stop()
+            await app.stop()
+            for r in runners:
+                await r.cleanup()
+
+
+def main() -> None:
+    if BOT_TOKEN == "YOUR_TELEGRAM_BOT_TOKEN" or TWELVE_DATA_API_KEY == "YOUR_TWELVE_DATA_API_KEY":
+        raise ValueError("กรุณาตั้งค่า TELEGRAM_BOT_TOKEN และ TWELVE_DATA_API_KEY ก่อนรัน")
+
+    app = Application.builder().token(BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start_cmd))
+    app.add_handler(CommandHandler("id", id_cmd))
+    app.add_handler(CallbackQueryHandler(button_handler))
+
+    asyncio.run(run_all(app))
+
+
+if __name__ == "__main__":
+    main()

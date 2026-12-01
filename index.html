@@ -1,292 +1,1127 @@
-import asyncio
-import os
-from datetime import datetime, timedelta, timezone
-import numpy as np
-import pandas as pd
-import requests
-from aiohttp import web
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import (
-    Application,
-    CallbackQueryHandler,
-    CommandHandler,
-    ContextTypes,
-)
-
-# === ตั้งค่าหลัก ===
-BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "YOUR_TELEGRAM_BOT_TOKEN")
-TWELVE_DATA_API_KEY = os.getenv("TWELVE_DATA_API_KEY", "YOUR_TWELVE_DATA_API_KEY")
-
-# ใส่ Telegram User ID ของผู้ที่อนุญาตให้ใช้งาน เช่น {123456789} (ปล่อยเป็น set() หากต้องการเปิดให้ทุกคน)
-ALLOWED_USER_IDS: set[int] = set()
-
-# ตั้งค่า Webhook สำหรับรับสัญญาณจาก TradingView
-ENABLE_WEBHOOK = True
-WEBHOOK_HOST = "0.0.0.0"
-WEBHOOK_PORT = int(os.getenv("PORT", "8080"))
-WEBHOOK_SECRET = os.getenv("WEBHOOK_SECRET", "CHANGE_THIS_SECRET")
-DEFAULT_ALERT_CHAT_ID = os.getenv("DEFAULT_ALERT_CHAT_ID", "")  # เช่น "-1001234567890" หรือ "123456789"
-
-TZ_BKK = timezone(timedelta(hours=7))
-
-PAIRS = [
-    [("EUR/USD", "EUR/USD"), ("GBP/USD", "GBP/USD")],
-    [("USD/JPY", "USD/JPY"), ("EUR/JPY", "EUR/JPY")],
-    [("AUD/USD", "AUD/USD"), ("USD/CAD", "USD/CAD")],
-    [("EUR/GBP", "EUR/GBP"), ("GBP/JPY", "GBP/JPY")],
-]
-
-
-def is_authorized(user_id: int | None) -> bool:
-    if not ALLOWED_USER_IDS:
-        return True
-    return user_id in ALLOWED_USER_IDS
-
-
-def now_bkk_str() -> str:
-    return datetime.now(TZ_BKK).strftime("%d/%m/%Y %H:%M:%S (GMT+7)")
-
-
-def calculate_rsi(series: pd.Series, period: int = 14) -> pd.Series:
-    delta = series.diff()
-    gain = delta.clip(lower=0)
-    loss = -delta.clip(upper=0)
-    avg_gain = gain.ewm(alpha=1 / period, adjust=False).mean()
-    avg_loss = loss.ewm(alpha=1 / period, adjust=False).mean()
-    rs = avg_gain / avg_loss.replace(0, np.nan)
-    return 100 - (100 / (1 + rs))
-
-
-def analyze_pair(symbol: str, interval: str) -> dict:
-    url = "https://api.twelvedata.com/time_series"
-    params = {
-        "symbol": symbol,
-        "interval": interval,
-        "outputsize": 60,
-        "apikey": TWELVE_DATA_API_KEY,
-    }
-    resp = requests.get(url, params=params, timeout=15)
-    data = resp.json()
-
-    if "values" not in data:
-        msg = data.get("message", "ไม่สามารถดึงข้อมูลราคาได้ (ตรวจ API Key หรือโควตา)")
-        raise RuntimeError(msg)
-
-    df = pd.DataFrame(data["values"])
-    df = df.iloc[::-1].reset_index(drop=True)
-    for col in ["open", "high", "low", "close"]:
-        df[col] = df[col].astype(float)
-
-    close = df["close"]
-    ema9 = close.ewm(span=9, adjust=False).mean()
-    ema21 = close.ewm(span=21, adjust=False).mean()
-    rsi14 = calculate_rsi(close, 14)
-
-    ema12 = close.ewm(span=12, adjust=False).mean()
-    ema26 = close.ewm(span=26, adjust=False).mean()
-    macd_line = ema12 - ema26
-    signal_line = macd_line.ewm(span=9, adjust=False).mean()
-
-    last_close = float(close.iloc[-1])
-    last_ema9 = float(ema9.iloc[-1])
-    last_ema21 = float(ema21.iloc[-1])
-    last_rsi = float(rsi14.iloc[-1])
-    last_macd = float(macd_line.iloc[-1])
-    last_sig = float(signal_line.iloc[-1])
-
-    if last_ema9 > last_ema21 and last_close > last_ema9:
-        ma_status = "BUY"
-    elif last_ema9 < last_ema21 and last_close < last_ema9:
-        ma_status = "SELL"
-    else:
-        ma_status = "NEUTRAL"
-
-    bullish_osc = (45 < last_rsi < 70) or (last_macd > last_sig)
-    bearish_osc = (30 < last_rsi < 55) or (last_macd < last_sig)
-
-    if ma_status == "BUY" and bullish_osc and last_rsi < 75:
-        final_signal = "🟢 BUY (CALL)"
-        advice = "แนวโน้มและโมเมนตัมสอดคล้องฝั่งขึ้น"
-    elif ma_status == "SELL" and bearish_osc and last_rsi > 25:
-        final_signal = "🔴 SELL (PUT)"
-        advice = "แนวโน้มและโมเมนตัมสอดคล้องฝั่งลง"
-    else:
-        final_signal = "🔵 WAIT (งดเข้าเทรด)"
-        advice = "สัญญาณไม่สอดคล้องกันหรืออยู่ในโซนพักตัว"
-
-    return {
-        "price": last_close,
-        "ma_status": ma_status,
-        "rsi": last_rsi,
-        "macd_bias": "Bullish" if last_macd > last_sig else "Bearish",
-        "final_signal": final_signal,
-        "advice": advice,
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>UAE Scanner — Signal Desk</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg-main: #0d0e12;
+      --bg-card: #16181f;
+      --bg-card-2: #1c1f28;
+      --border: rgba(255, 255, 255, 0.08);
+      --accent: #ff9800;
+      --accent-soft: rgba(255, 152, 0, 0.16);
+      --green: #18b878;
+      --green-bg: rgba(24, 184, 120, 0.14);
+      --red: #f04452;
+      --red-bg: rgba(240, 68, 82, 0.14);
+      --text-main: #f4f6fa;
+      --text-sub: #8f96a8;
     }
 
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-def pair_keyboard(interval: str = "5min") -> InlineKeyboardMarkup:
-    rows = []
-    for row in PAIRS:
-        rows.append([
-            InlineKeyboardButton(
-                text=f"{label} ({interval})",
-                callback_data=f"sig|{val}|{interval}",
-            )
-            for label, val in row
-        ])
-    rows.append([
-        InlineKeyboardButton(text="⏱ สลับเป็น 1M", callback_data="tf|1min"),
-        InlineKeyboardButton(text="⏱ สลับเป็น 5M", callback_data="tf|5min"),
-    ])
-    return InlineKeyboardMarkup(rows)
+    body {
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 12px 12px 28px;
+    }
 
+    .app {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
 
-async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    if not is_authorized(user.id if user else None):
-        await update.message.reply_text("⛔ คุณไม่ได้รับอนุญาตให้ใช้งานบอทนี้")
-        return
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 14px;
+    }
 
-    text = (
-        "📊 <b>IQ Option Signal Bot (All-in-One)</b>\n"
-        f"🕒 เวลาอัปเดต: <code>{now_bkk_str()}</code>\n"
-        "เลือกคู่เงินและ Timeframe ด้านล่างเพื่อดูสัญญาณ\n\n"
-        "⚠️ <i>ควรจำกัดความเสี่ยงต่อไม้ (1–2% ของพอร์ต) และระวังความต่างของราคา OTC</i>"
-    )
-    await update.message.reply_text(
-        text, parse_mode="HTML", reply_markup=pair_keyboard("5min")
-    )
+    /* Top Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
 
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
 
-async def id_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    user = update.effective_user
-    chat = update.effective_chat
-    await update.message.reply_text(
-        f"🆔 User ID: <code>{user.id if user else '-'}</code>\n"
-        f"💬 Chat ID: <code>{chat.id if chat else '-'}</code>",
-        parse_mode="HTML",
-    )
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1.5px solid var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+    }
 
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.15;
+    }
 
-async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    query = update.callback_query
-    user = update.effective_user
-    if not is_authorized(user.id if user else None):
-        await query.answer("⛔ ไม่มีสิทธิ์ใช้งาน", show_alert=True)
-        return
+    .brand-sub {
+      font-size: 10px;
+      letter-spacing: 1.2px;
+      color: var(--text-sub);
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
 
-    await query.answer()
-    parts = query.data.split("|")
+    .badge-real {
+      background: rgba(24, 184, 120, 0.14);
+      border: 1px solid rgba(24, 184, 120, 0.35);
+      color: #4ce0a1;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 5px 8px;
+      border-radius: 8px;
+      line-height: 1.15;
+      text-align: center;
+    }
 
-    if parts[0] == "tf":
-        new_tf = parts[1]
-        await query.edit_message_text(
-            text=f"เลือกคู่เงินสำหรับ Timeframe <b>{new_tf}</b>:\n🕒 <code>{now_bkk_str()}</code>",
-            parse_mode="HTML",
-            reply_markup=pair_keyboard(new_tf),
-        )
-        return
+    .clock-box {
+      text-align: right;
+    }
 
-    if parts[0] == "sig":
-        _, symbol, interval = parts
-        await query.edit_message_text(
-            text=f"⏳ กำลังวิเคราะห์ <b>{symbol}</b> ({interval})...",
-            parse_mode="HTML",
-        )
-        try:
-            res = analyze_pair(symbol, interval)
-            msg = (
-                f"<b>{symbol}</b>\n"
-                f"Timeframe: <b>{interval}</b> | Broker: <b>IQ Option</b>\n"
-                f"🕒 <code>{now_bkk_str()}</code>\n"
-                f"ราคาอ้างอิงล่าสุด: <code>{res['price']:.5f}</code>\n\n"
-                f"📈 Moving Average (EMA 9/21): <b>{res['ma_status']}</b>\n"
-                f"📊 RSI (14): <b>{res['rsi']:.1f}</b> | MACD: <b>{res['macd_bias']}</b>\n\n"
-                f"🎯 สัญญาณ: <b>{res['final_signal']}</b>\n"
-                f"💡 คำแนะนำ: {res['advice']}"
-            )
-        except Exception as exc:
-            msg = (
-                f"❌ วิเคราะห์ <b>{symbol}</b> ไม่สำเร็จ:\n"
-                f"<code>{exc}</code>\n🕒 <code>{now_bkk_str()}</code>"
-            )
+    .clock-time {
+      font-size: 14px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-main);
+    }
 
-        await query.edit_message_text(
-            text=msg,
-            parse_mode="HTML",
-            reply_markup=pair_keyboard(interval),
-        )
+    .clock-tz {
+      font-size: 10px;
+      color: var(--text-sub);
+    }
 
+    /* Pair & Price Bar */
+    .pair-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
 
-async def run_all(app: Application) -> None:
-    runners = []
+    .pair-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
 
-    if ENABLE_WEBHOOK:
-        async def tv_webhook(request: web.Request) -> web.Response:
-            try:
-                payload = await request.json()
-            except Exception:
-                return web.json_response({"ok": False, "error": "invalid json"}, status=400)
+    .flags {
+      display: flex;
+      flex-direction: column;
+      font-size: 15px;
+      line-height: 1;
+      gap: 2px;
+    }
 
-            if payload.get("secret") != WEBHOOK_SECRET:
-                return web.json_response({"ok": False, "error": "unauthorized"}, status=401)
+    .feed-tag {
+      font-size: 11px;
+      color: #4ce0a1;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
 
-            target_chat = payload.get("chat_id") or DEFAULT_ALERT_CHAT_ID
-            if not target_chat:
-                return web.json_response({"ok": False, "error": "missing chat_id"}, status=400)
+    .dot-green {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #4ce0a1;
+    }
 
-            symbol = payload.get("symbol", "UNKNOWN")
-            side = str(payload.get("side", "SIGNAL")).upper()
-            tf = payload.get("timeframe", "")
-            note = payload.get("note", "")
+    .pair-select-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
 
-            badge = "🟢 BUY (CALL)" if "BUY" in side or "CALL" in side else (
-                "🔴 SELL (PUT)" if "SELL" in side or "PUT" in side else f"⚡ {side}"
-            )
-            text = (
-                f"📡 <b>TradingView Alert → IQ Option</b>\n"
-                f"คู่เงิน: <b>{symbol}</b> {f'({tf})' if tf else ''}\n"
-                f"สัญญาณ: <b>{badge}</b>\n"
-                f"🕒 <code>{now_bkk_str()}</code>"
-                f"{f'\n📝 {note}' if note else ''}"
-            )
-            await app.bot.send_message(chat_id=target_chat, text=text, parse_mode="HTML")
-            return web.json_response({"ok": True})
+    select.pair-select {
+      background: transparent;
+      color: #fff;
+      border: none;
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+      outline: none;
+    }
 
-        web_app = web.Application()
-        web_app.router.add_post("/webhook", tv_webhook)
-        runner = web.AppRunner(web_app)
-        await runner.setup()
-        site = web.TCPSite(runner, WEBHOOK_HOST, WEBHOOK_PORT)
-        await site.start()
-        runners.append(runner)
-        print(f"Webhook server listening on http://{WEBHOOK_HOST}:{WEBHOOK_PORT}/webhook")
+    select.pair-select option {
+      background: var(--bg-card-2);
+      color: #fff;
+    }
 
-    async with app:
-        await app.start()
-        await app.updater.start_polling(allowed_updates=Update.ALL_TYPES)
-        print("Telegram bot polling started...")
-        try:
-            while True:
-                await asyncio.sleep(3600)
-        finally:
-            await app.updater.stop()
-            await app.stop()
-            for r in runners:
-                await r.cleanup()
+    .tag-mini {
+      background: rgba(24, 184, 120, 0.16);
+      color: #4ce0a1;
+      border: 1px solid rgba(24, 184, 120, 0.35);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
 
+    .price-box {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 15px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #e6ebf5;
+    }
 
-def main() -> None:
-    if BOT_TOKEN == "YOUR_TELEGRAM_BOT_TOKEN" or TWELVE_DATA_API_KEY == "YOUR_TWELVE_DATA_API_KEY":
-        raise ValueError("กรุณาตั้งค่า TELEGRAM_BOT_TOKEN และ TWELVE_DATA_API_KEY ก่อนรัน")
+    /* Timeframe Tabs */
+    .tf-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      background: #111319;
+      padding: 5px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
 
-    app = Application.builder().token(BOT_TOKEN).build()
-    app.add_handler(CommandHandler("start", start_cmd))
-    app.add_handler(CommandHandler("id", id_cmd))
-    app.add_handler(CallbackQueryHandler(button_handler))
+    .tf-btn {
+      background: transparent;
+      color: var(--text-sub);
+      border: none;
+      border-radius: 8px;
+      padding: 8px 0;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
 
-    asyncio.run(run_all(app))
+    .tf-btn.active {
+      background: var(--accent);
+      color: #111;
+    }
 
+    /* Scan Centerpiece */
+    .scan-section {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px 8px 6px;
+      gap: 14px;
+    }
 
-if __name__ == "__main__":
-    main()
+    .scan-ring {
+      position: relative;
+      width: 196px;
+      height: 196px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle, rgba(255, 152, 0, 0.12) 0%, rgba(255, 152, 0, 0.01) 70%);
+    }
+
+    .scan-ring::before {
+      content: "";
+      position: absolute;
+      inset: 6px;
+      border-radius: 50%;
+      border: 1.5px dashed rgba(255, 152, 0, 0.35);
+    }
+
+    .scan-btn {
+      width: 156px;
+      height: 156px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 204, 112, 0.45);
+      background: radial-gradient(circle at 35% 28%, #ffb84d 0%, #f5820d 65%, #d96700 100%);
+      box-shadow: 0 0 36px rgba(255, 152, 0, 0.38), inset 0 2px 8px rgba(255, 255, 255, 0.35);
+      color: #12100e;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .scan-btn:active {
+      transform: scale(0.96);
+    }
+
+    .scan-btn:disabled {
+      filter: grayscale(0.35);
+      cursor: not-allowed;
+    }
+
+    .scan-btn svg {
+      width: 28px;
+      height: 28px;
+      stroke: #12100e;
+      stroke-width: 2.2;
+      fill: none;
+    }
+
+    .scan-btn span {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 1px;
+    }
+
+    .status-line {
+      font-size: 13px;
+      font-weight: 600;
+      color: #d6dbe8;
+      text-align: center;
+      min-height: 20px;
+    }
+
+    /* Stepper */
+    .stepper-wrap {
+      width: 100%;
+      padding: 4px 6px 0;
+    }
+
+    .stepper-track {
+      position: relative;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .stepper-track::before {
+      content: "";
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      top: 50%;
+      height: 2px;
+      background: rgba(255, 152, 0, 0.25);
+      transform: translateY(-50%);
+      z-index: 0;
+    }
+
+    .step-node {
+      position: relative;
+      z-index: 1;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #242834;
+      border: 2px solid rgba(255, 152, 0, 0.45);
+    }
+
+    .step-node.done {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .step-node.active {
+      width: 18px;
+      height: 18px;
+      background: #14161d;
+      border: 3px solid var(--accent);
+      box-shadow: 0 0 10px rgba(255, 152, 0, 0.65);
+    }
+
+    .step-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      color: var(--text-sub);
+    }
+
+    .step-labels .active-txt {
+      color: var(--accent);
+    }
+
+    .sub-caption {
+      font-size: 11px;
+      color: var(--text-sub);
+      text-align: center;
+    }
+
+    /* Signal Card */
+    .signal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .signal-dir-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .dir-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .dir-icon.put {
+      background: var(--red-bg);
+      color: var(--red);
+      border: 1px solid rgba(240, 68, 82, 0.3);
+    }
+
+    .dir-icon.call {
+      background: var(--green-bg);
+      color: var(--green);
+      border: 1px solid rgba(24, 184, 120, 0.3);
+    }
+
+    .dir-icon.wait {
+      background: rgba(255, 152, 0, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(255, 152, 0, 0.3);
+    }
+
+    .signal-title {
+      font-size: 22px;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+
+    .signal-meta {
+      font-size: 12px;
+      color: var(--text-sub);
+      margin-top: 3px;
+    }
+
+    .timer-box {
+      text-align: right;
+    }
+
+    .timer-val {
+      font-size: 20px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .timer-state {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      color: var(--text-sub);
+    }
+
+    .metrics-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .metric-cell {
+      background: var(--bg-card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+
+    .metric-lbl {
+      font-size: 10px;
+      color: var(--text-sub);
+      letter-spacing: 0.5px;
+    }
+
+    .metric-v {
+      font-size: 15px;
+      font-weight: 800;
+      margin-top: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .metric-sub {
+      font-size: 10px;
+      color: var(--text-sub);
+      margin-top: 2px;
+    }
+
+    .reason-bar {
+      margin-top: 10px;
+      background: #12141b;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 12px;
+      color: #c8cedd;
+      text-align: center;
+    }
+
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .btn-mark {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-win {
+      background: var(--green-bg);
+      color: #52e6a8;
+      border-color: rgba(24, 184, 120, 0.35);
+    }
+
+    .btn-loss {
+      background: var(--red-bg);
+      color: #ff6b78;
+      border-color: rgba(240, 68, 82, 0.35);
+    }
+
+    /* Session Results */
+    .session-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .session-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      color: var(--text-sub);
+    }
+
+    .session-count {
+      font-size: 11px;
+      color: var(--text-sub);
+    }
+
+    .session-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .res-box {
+      border-radius: 12px;
+      padding: 12px 6px;
+      text-align: center;
+      border: 1px solid var(--border);
+    }
+
+    .res-win {
+      background: rgba(24, 184, 120, 0.1);
+      border-color: rgba(24, 184, 120, 0.25);
+    }
+
+    .res-loss {
+      background: rgba(240, 68, 82, 0.1);
+      border-color: rgba(240, 68, 82, 0.25);
+    }
+
+    .res-rate {
+      background: rgba(255, 152, 0, 0.1);
+      border-color: rgba(255, 152, 0, 0.28);
+    }
+
+    .res-num {
+      font-size: 22px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .res-win .res-num { color: #36d994; }
+    .res-loss .res-num { color: #f45b69; }
+    .res-rate .res-num { color: var(--accent); }
+
+    .res-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-sub);
+      letter-spacing: 0.6px;
+      margin-top: 2px;
+    }
+
+    .footer-note {
+      font-size: 11px;
+      color: var(--text-sub);
+      text-align: center;
+      margin-top: 2px;
+    }
+
+    .lock-screen {
+      text-align: center;
+      padding: 28px 16px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="appRoot">
+    <!-- Access Guard -->
+    <div class="card lock-screen" id="lockScreen">
+      <div style="font-size: 28px; margin-bottom: 8px;">🔒</div>
+      <div style="font-weight: 700; margin-bottom: 6px;">จำกัดสิทธิ์ผู้ใช้งาน</div>
+      <div style="font-size: 12px; color: var(--text-sub);" id="lockDetail"></div>
+    </div>
+
+    <div id="mainContent" style="display:flex; flex-direction:column; gap:12px;">
+      <!-- Top Bar -->
+      <div class="card topbar">
+        <div class="brand">
+          <div class="brand-logo">Λ</div>
+          <div>
+            <div class="brand-title">UAE Scanner</div>
+            <div class="brand-sub">SIGNAL DESK</div>
+          </div>
+        </div>
+        <div class="badge-real">REAL<br/>MARKET</div>
+        <div class="clock-box">
+          <div class="clock-time" id="liveClock">--:--:--</div>
+          <div class="clock-tz">Thailand GMT+7</div>
+        </div>
+      </div>
+
+      <!-- Pair Selector & Price -->
+      <div class="card pair-bar">
+        <div class="pair-left">
+          <div class="flags" id="pairFlags">🇪🇺<br/>🇺🇸</div>
+          <div>
+            <div class="feed-tag"><span class="dot-green"></span> Real Forex Spot • Live Feed</div>
+            <div class="pair-select-row">
+              <select class="pair-select" id="pairSelect">
+                <option value="EUR/USD">EUR/USD</option>
+                <option value="GBP/USD">GBP/USD</option>
+                <option value="USD/JPY">USD/JPY</option>
+                <option value="EUR/JPY">EUR/JPY</option>
+                <option value="AUD/USD">AUD/USD</option>
+              </select>
+              <span class="tag-mini">REAL</span>
+            </div>
+          </div>
+        </div>
+        <div class="price-box" id="latestPrice">1.09802</div>
+      </div>
+
+      <!-- Timeframe Selector -->
+      <div class="tf-grid" id="tfGrid">
+        <button class="tf-btn active" data-tf="1min" data-label="1m">1m</button>
+        <button class="tf-btn" data-tf="3min" data-label="3m">3m</button>
+        <button class="tf-btn" data-tf="5min" data-label="5m">5m</button>
+        <button class="tf-btn" data-tf="15min" data-label="15m">15m</button>
+      </div>
+
+      <!-- Centerpiece SCAN & Stepper -->
+      <div class="scan-section">
+        <div class="scan-ring">
+          <button class="scan-btn" id="scanBtn" type="button">
+            <svg viewBox="0 0 24 24">
+              <rect x="6" y="6" width="12" height="12" rx="2" />
+              <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" />
+            </svg>
+            <span>SCAN</span>
+          </button>
+        </div>
+
+        <div class="status-line" id="statusLine">Ready to scan EUR/USD REAL • 1 min</div>
+
+        <div class="stepper-wrap">
+          <div class="stepper-track">
+            <div class="step-node active" id="node-0"></div>
+            <div class="step-node" id="node-1"></div>
+            <div class="step-node" id="node-2"></div>
+            <div class="step-node" id="node-3"></div>
+          </div>
+          <div class="step-labels">
+            <span id="lbl-0" class="active-txt">MARKET</span>
+            <span id="lbl-1">INDICATORS</span>
+            <span id="lbl-2">ANALYSIS</span>
+            <span id="lbl-3">SIGNAL</span>
+          </div>
+        </div>
+
+        <div class="sub-caption">Real-time Interbank Spot Feed • No OTC</div>
+      </div>
+
+      <!-- Active Signal Card -->
+      <div class="card">
+        <div class="signal-head">
+          <div class="signal-dir-group">
+            <div class="dir-icon wait" id="dirIcon">•</div>
+            <div>
+              <div class="signal-title" id="signalTitle">READY</div>
+              <div class="signal-meta" id="signalMeta">Tap SCAN • EUR/USD REAL • 1 min</div>
+            </div>
+          </div>
+          <div class="timer-box">
+            <div class="timer-val" id="countdownVal">00:05</div>
+            <div class="timer-state" id="countdownState">STANDBY</div>
+          </div>
+        </div>
+
+        <div class="metrics-3">
+          <div class="metric-cell">
+            <div class="metric-lbl">ENTRY</div>
+            <div class="metric-v" id="entryTime">--:--:--</div>
+            <div class="metric-sub">Thailand GMT+7</div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-lbl">CONFIDENCE</div>
+            <div class="metric-v" id="confidenceVal">--%</div>
+            <div class="metric-sub" id="rsiSub">RSI --</div>
+          </div>
+          <div class="metric-cell">
+            <div class="metric-lbl">MARTINGALE</div>
+            <div class="metric-v" id="martingaleVal">1 step</div>
+            <div class="metric-sub">Next candle</div>
+          </div>
+        </div>
+
+        <div class="reason-bar" id="reasonBar">
+          กดปุ่ม SCAN เพื่อดึงข้อมูล 50 แท่งและประเมิน 6 อินดิเคเตอร์
+        </div>
+
+        <div class="action-row">
+          <button class="btn-mark btn-win" id="markWinBtn" type="button">✓ MARK WIN</button>
+          <button class="btn-mark btn-loss" id="markLossBtn" type="button">✕ MARK LOSS</button>
+        </div>
+      </div>
+
+      <!-- Session Results -->
+      <div class="card">
+        <div class="session-top">
+          <div class="session-title">SESSION RESULTS</div>
+          <div class="session-count" id="closedCount">0 closed signals</div>
+        </div>
+        <div class="session-grid">
+          <div class="res-box res-win">
+            <div class="res-num" id="winsNum">0</div>
+            <div class="res-lbl">WINS</div>
+          </div>
+          <div class="res-box res-loss">
+            <div class="res-num" id="lossesNum">0</div>
+            <div class="res-lbl">LOSSES</div>
+          </div>
+          <div class="res-box res-rate">
+            <div class="res-num" id="winRateNum">0%</div>
+            <div class="res-lbl">WIN RATE</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-note">Real market price action scanner • Trade responsibly</div>
+    </div>
+  </div>
+
+  <script>
+// === ใส่ API KEY ตรงนี้ ===
+const API_KEY = "4cf8926373f6418b9cbf88c4c8ae7f32";
+// === ใส่ API KEY ตรงนี้ ===
+
+    // ใส่ Telegram User ID ที่อนุญาต เช่น [123456789] (ปล่อย [] ว่างไว้เพื่อเปิดให้ใช้งานได้ทุกคน)
+    const ALLOWED_TELEGRAM_IDS = [8163991612];
+
+    const PAIR_FLAGS = {
+      "EUR/USD": "🇪🇺<br/>🇺🇸",
+      "GBP/USD": "🇬🇧<br/>🇺🇸",
+      "USD/JPY": "🇺🇸<br/>🇯🇵",
+      "EUR/JPY": "🇪🇺<br/>🇯🇵",
+      "AUD/USD": "🇦🇺<br/>🇺🇸",
+    };
+
+    const state = {
+      symbol: "EUR/USD",
+      interval: "1min",
+      tfLabel: "1m",
+      latestPrice: 1.09802,
+      wins: 0,
+      losses: 0,
+      scanning: false,
+      countdown: 5,
+      countdownTimer: null,
+    };
+
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
+
+    function checkAccess() {
+      if (!ALLOWED_TELEGRAM_IDS.length) return true;
+      const tgUserId = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : null;
+      if (tgUserId && ALLOWED_TELEGRAM_IDS.includes(tgUserId)) return true;
+
+      document.getElementById("mainContent").style.display = "none";
+      const lock = document.getElementById("lockScreen");
+      lock.style.display = "block";
+      document.getElementById("lockDetail").textContent = tgUserId
+        ? `Telegram ID (${tgUserId}) ไม่อยู่ในรายการที่ได้รับอนุญาต`
+        : "กรุณาเปิดใช้งานผ่านบัญชี Telegram ที่ได้รับอนุญาต";
+      return false;
+    }
+
+    function getBkkParts() {
+      const now = new Date();
+      const bkk = new Date(now.getTime() + (7 * 60 + now.getTimezoneOffset()) * 60000);
+      const hh = String(bkk.getHours()).padStart(2, "0");
+      const mm = String(bkk.getMinutes()).padStart(2, "0");
+      const ss = String(bkk.getSeconds()).padStart(2, "0");
+      return { hh, mm, ss, full: `${hh}:${mm}:${ss}` };
+    }
+
+    function updateClock() {
+      document.getElementById("liveClock").textContent = getBkkParts().full;
+    }
+
+    function setStep(activeIdx) {
+      for (let i = 0; i < 4; i++) {
+        const node = document.getElementById(`node-${i}`);
+        const lbl = document.getElementById(`lbl-${i}`);
+        node.className = "step-node" + (i < activeIdx ? " done" : i === activeIdx ? " active" : "");
+        lbl.className = i === activeIdx ? "active-txt" : "";
+      }
+    }
+
+    function calcEMA(values, period) {
+      const k = 2 / (period + 1);
+      const out = [values[0]];
+      for (let i = 1; i < values.length; i++) {
+        out.push(values[i] * k + out[i - 1] * (1 - k));
+      }
+      return out;
+    }
+
+    function calcRSI(closes, period = 14) {
+      let gains = 0;
+      let losses = 0;
+      for (let i = 1; i <= period; i++) {
+        const diff = closes[i] - closes[i - 1];
+        if (diff >= 0) gains += diff;
+        else losses += Math.abs(diff);
+      }
+      let avgGain = gains / period;
+      let avgLoss = losses / period;
+      for (let i = period + 1; i < closes.length; i++) {
+        const diff = closes[i] - closes[i - 1];
+        const g = diff > 0 ? diff : 0;
+        const l = diff < 0 ? Math.abs(diff) : 0;
+        avgGain = (avgGain * (period - 1) + g) / period;
+        avgLoss = (avgLoss * (period - 1) + l) / period;
+      }
+      if (avgLoss === 0) return 100;
+      const rs = avgGain / avgLoss;
+      return 100 - 100 / (1 + rs);
+    }
+
+    function calcMACD(closes) {
+      const ema12 = calcEMA(closes, 12);
+      const ema26 = calcEMA(closes, 26);
+      const macdLine = closes.map((_, idx) => ema12[idx] - ema26[idx]);
+      const signalLine = calcEMA(macdLine, 9);
+      const lastIdx = closes.length - 1;
+      return macdLine[lastIdx] - signalLine[lastIdx];
+    }
+
+    function calcBollinger(closes, period = 20, mult = 2) {
+      const slice = closes.slice(-period);
+      const mean = slice.reduce((a, b) => a + b, 0) / slice.length;
+      const variance = slice.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / slice.length;
+      const sd = Math.sqrt(variance);
+      return { upper: mean + mult * sd, mid: mean, lower: mean - mult * sd };
+    }
+
+    function calcParabolicSAR(highs, lows) {
+      let af = 0.02;
+      const maxAf = 0.2;
+      let isLong = highs[1] > highs[0];
+      let sar = isLong ? lows[0] : highs[0];
+      let ep = isLong ? highs[1] : lows[1];
+
+      for (let i = 2; i < highs.length; i++) {
+        sar = sar + af * (ep - sar);
+        if (isLong) {
+          sar = Math.min(sar, lows[i - 1], lows[i - 2]);
+          if (lows[i] < sar) {
+            isLong = false;
+            sar = ep;
+            ep = lows[i];
+            af = 0.02;
+          } else if (highs[i] > ep) {
+            ep = highs[i];
+            af = Math.min(maxAf, af + 0.02);
+          }
+        } else {
+          sar = Math.max(sar, highs[i - 1], highs[i - 2]);
+          if (highs[i] > sar) {
+            isLong = true;
+            sar = ep;
+            ep = highs[i];
+            af = 0.02;
+          } else if (lows[i] < ep) {
+            ep = lows[i];
+            af = Math.min(maxAf, af + 0.02);
+          }
+        }
+      }
+      return { isLong, sar };
+    }
+
+    function calcZigZagBias(closes) {
+      const recent = closes.slice(-10);
+      const minV = Math.min(...recent);
+      const maxV = Math.max(...recent);
+      const lastV = recent[recent.length - 1];
+      if (maxV === minV) return 0;
+      const pos = (lastV - minV) / (maxV - minV);
+      if (pos > 0.78) return -1; // ใกล้ยอด Swing High -> ระวังย่อลง
+      if (pos < 0.22) return 1;  // ใกล้ฐาน Swing Low -> ระวังดีดขึ้น
+      return pos > 0.5 ? 0.5 : -0.5;
+    }
+
+    function scoreIndicators(candles) {
+      const closes = candles.map((c) => parseFloat(c.close));
+      const highs = candles.map((c) => parseFloat(c.high));
+      const lows = candles.map((c) => parseFloat(c.low));
+      const lastPrice = closes[closes.length - 1];
+
+      // 1. EMA 9/21
+      const ema9Arr = calcEMA(closes, 9);
+      const ema21Arr = calcEMA(closes, 21);
+      const ema9 = ema9Arr[ema9Arr.length - 1];
+      const ema21 = ema21Arr[ema21Arr.length - 1];
+      const sEma = ema9 > ema21 ? 1 : ema9 < ema21 ? -1 : 0;
+
+      // 2. RSI 14
+      const rsi = calcRSI(closes, 14);
+      const sRsi = rsi >= 70 ? -1 : rsi <= 30 ? 1 : rsi > 52 ? 0.5 : rsi < 48 ? -0.5 : 0;
+
+      // 3. MACD
+      const hist = calcMACD(closes);
+      const sMacd = hist > 0 ? 1 : hist < 0 ? -1 : 0;
+
+      // 4. Parabolic SAR
+      const psar = calcParabolicSAR(highs, lows);
+      const sSar = psar.isLong ? 1 : -1;
+
+      // 5. Bollinger Bands (20, 2)
+      const bb = calcBollinger(closes, 20, 2);
+      const sBb = lastPrice >= bb.upper ? -1 : lastPrice <= bb.lower ? 1 : lastPrice > bb.mid ? 0.5 : -0.5;
+
+      // 6. ZigZag
+      const sZz = calcZigZagBias(closes);
+
+      const totalScore = sEma + sRsi + sMacd + sSar + sBb + sZz;
+      const callScore = Math.max(0, totalScore);
+      const putScore = Math.max(0, -totalScore);
+
+      let direction = "WAIT";
+      let reason = "สัญญาณ 6 อินดิเคเตอร์ยังไม่ชัดเจน แนะนำรอดูจังหวะ";
+
+      if (putScore >= callScore && totalScore <= -1.5) {
+        direction = "PUT";
+        reason = rsi >= 70
+          ? `RSI(${Math.round(rsi)}) overbought zone, bearish rejection`
+          : `6-indicator score favors PUT (${totalScore.toFixed(1)}), bearish pressure`;
+      } else if (callScore > putScore && totalScore >= 1.5) {
+        direction = "CALL";
+        reason = rsi <= 30
+          ? `RSI(${Math.round(rsi)}) oversold zone, bullish bounce`
+          : `6-indicator score favors CALL (+${totalScore.toFixed(1)}), bullish momentum`;
+      }
+
+      const rawPct = Math.min(96, Math.max(54, Math.round(55 + Math.abs(totalScore) * 6.5)));
+      return {
+        lastPrice,
+        direction,
+        confidence: rawPct,
+        rsi: Math.round(rsi),
+        reason,
+      };
+    }
+
+    function startCountdown(seconds = 5) {
+      clearInterval(state.countdownTimer);
+      state.countdown = seconds;
+      const valEl = document.getElementById("countdownVal");
+      const stateEl = document.getElementById("countdownState");
+      stateEl.textContent = "ENTRY WINDOW";
+      stateEl.style.color = "#4ce0a1";
+
+      const renderTick = () => {
+        valEl.textContent = `00:${String(Math.max(0, state.countdown)).padStart(2, "0")}`;
+      };
+      renderTick();
+
+      state.countdownTimer = setInterval(() => {
+        state.countdown -= 1;
+        renderTick();
+        if (state.countdown <= 0) {
+          clearInterval(state.countdownTimer);
+          stateEl.textContent = "EXPIRED";
+          stateEl.style.color = "var(--text-sub)";
+        }
+      }, 1000);
+    }
+
+    async function runScan() {
+      if (state.scanning) return;
+      if (!API_KEY || API_KEY === "YOUR_API_KEY") {
+        document.getElementById("statusLine").textContent = "กรุณาใส่ API_KEY ในไฟล์ index.html ก่อนสแกน";
+        return;
+      }
+
+      state.scanning = true;
+      const btn = document.getElementById("scanBtn");
+      btn.disabled = true;
+
+      try {
+        setStep(0);
+        document.getElementById("statusLine").textContent = `Fetching 50 candles for ${state.symbol} (${state.tfLabel})...`;
+
+        const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(state.symbol)}&interval=${state.interval}&outputsize=50&apikey=${encodeURIComponent(API_KEY)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (!data.values || !Array.isArray(data.values) || data.values.length < 25) {
+          throw new Error(data.message || "ไม่สามารถดึงข้อมูลราคาจาก Twelve Data ได้");
+        }
+
+        setStep(1);
+        document.getElementById("statusLine").textContent = "Calculating EMA, RSI, MACD, SAR, BB & ZigZag...";
+        await new Promise((r) => setTimeout(r, 220));
+
+        setStep(2);
+        document.getElementById("statusLine").textContent = "Evaluating multi-indicator confluence...";
+        const candles = data.values.slice().reverse();
+        const analysis = scoreIndicators(candles);
+        await new Promise((r) => setTimeout(r, 220));
+
+        setStep(3);
+        const decimals = state.symbol.includes("JPY") ? 3 : 5;
+        state.latestPrice = analysis.lastPrice;
+        document.getElementById("latestPrice").textContent = analysis.lastPrice.toFixed(decimals);
+
+        const iconEl = document.getElementById("dirIcon");
+        const titleEl = document.getElementById("signalTitle");
+        if (analysis.direction === "PUT") {
+          iconEl.className = "dir-icon put";
+          iconEl.textContent = "↓";
+          titleEl.textContent = "PUT";
+          titleEl.style.color = "var(--red)";
+        } else if (analysis.direction === "CALL") {
+          iconEl.className = "dir-icon call";
+          iconEl.textContent = "↑";
+          titleEl.textContent = "CALL";
+          titleEl.style.color = "var(--green)";
+        } else {
+          iconEl.className = "dir-icon wait";
+          iconEl.textContent = "•";
+          titleEl.textContent = "WAIT";
+          titleEl.style.color = "var(--accent)";
+        }
+
+        document.getElementById("signalMeta").textContent = `Lower/Higher • ${state.symbol} REAL • ${state.tfLabel}`;
+        document.getElementById("entryTime").textContent = getBkkParts().full;
+        document.getElementById("confidenceVal").textContent = `${analysis.confidence}%`;
+        document.getElementById("rsiSub").textContent = `RSI ${analysis.rsi}`;
+        document.getElementById("martingaleVal").textContent = "1 step";
+        document.getElementById("reasonBar").textContent = analysis.reason;
+        document.getElementById("statusLine").textContent = `Signal ready: ${analysis.direction} on ${state.symbol} REAL • ${state.tfLabel}`;
+
+        startCountdown(5);
+      } catch (err) {
+        document.getElementById("statusLine").textContent = `Error: ${err.message}`;
+        document.getElementById("reasonBar").textContent = `เกิดข้อผิดพลาด: ${err.message}`;
+      } finally {
+        state.scanning = false;
+        btn.disabled = false;
+      }
+    }
+
+    function updateSessionUI() {
+      const closed = state.wins + state.losses;
+      const rate = closed > 0 ? Math.round((state.wins / closed) * 100) : 0;
+      document.getElementById("winsNum").textContent = state.wins;
+      document.getElementById("lossesNum").textContent = state.losses;
+      document.getElementById("winRateNum").textContent = `${rate}%`;
+      document.getElementById("closedCount").textContent = `${closed} closed signals`;
+    }
+
+    document.getElementById("pairSelect").addEventListener("change", (e) => {
+      state.symbol = e.target.value;
+      document.getElementById("pairFlags").innerHTML = PAIR_FLAGS[state.symbol] || "💱";
+      document.getElementById("statusLine").textContent = `Ready to scan ${state.symbol} REAL • ${state.tfLabel}`;
+    });
+
+    document.querySelectorAll(".tf-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tf-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.interval = btn.dataset.tf;
+        state.tfLabel = btn.dataset.label;
+        document.getElementById("statusLine").textContent = `Ready to scan ${state.symbol} REAL • ${state.tfLabel}`;
+      });
+    });
+
+    document.getElementById("scanBtn").addEventListener("click", runScan);
+
+    document.getElementById("markWinBtn").addEventListener("click", () => {
+      state.wins += 1;
+      updateSessionUI();
+    });
+
+    document.getElementById("markLossBtn").addEventListener("click", () => {
+      state.losses += 1;
+      updateSessionUI();
+    });
+
+    if (checkAccess()) {
+      updateClock();
+      setInterval(updateClock, 1000);
+      updateSessionUI();
+    }
+  </script>
+</body>
+</html>

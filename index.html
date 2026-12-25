@@ -3,1125 +3,668 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>UAE Scanner — Signal Desk</title>
+  <title>XAU/GC=F Gold Scanner & FVG</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
-      --bg-main: #0d0e12;
-      --bg-card: #16181f;
-      --bg-card-2: #1c1f28;
-      --border: rgba(255, 255, 255, 0.08);
+      --bg: #0d0e12;
+      --card: #16181f;
+      --card-border: #252834;
       --accent: #ff9800;
-      --accent-soft: rgba(255, 152, 0, 0.16);
-      --green: #18b878;
-      --green-bg: rgba(24, 184, 120, 0.14);
-      --red: #f04452;
-      --red-bg: rgba(240, 68, 82, 0.14);
-      --text-main: #f4f6fa;
-      --text-sub: #8f96a8;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --green: #00e676;
+      --red: #ff5252;
+      --blue: #29b6f6;
     }
 
     * {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
-      -webkit-tap-highlight-color: transparent;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     }
 
     body {
-      background: var(--bg-main);
-      color: var(--text-main);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      min-height: 100vh;
-      display: flex;
-      justify-content: center;
-      padding: 12px 12px 28px;
+      background-color: var(--bg);
+      color: var(--text);
+      padding: 14px;
+      padding-bottom: 32px;
     }
 
-    .app {
-      width: 100%;
-      max-width: 440px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
     }
 
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 12px 14px;
-    }
-
-    /* Top Header */
-    .topbar {
+    .header {
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      gap: 8px;
-    }
-
-    .brand {
-      display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 10px;
+      margin-bottom: 14px;
+      padding: 12px 16px;
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
     }
 
-    .brand-logo {
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      border: 1.5px solid var(--accent);
-      background: var(--accent-soft);
+    .title-group h1 {
+      font-size: 1.25rem;
       color: var(--accent);
-      display: grid;
-      place-items: center;
-      font-weight: 800;
-      font-size: 16px;
+      letter-spacing: 0.3px;
     }
 
-    .brand-title {
-      font-size: 15px;
-      font-weight: 700;
-      line-height: 1.15;
-    }
-
-    .brand-sub {
-      font-size: 10px;
-      letter-spacing: 1.2px;
-      color: var(--text-sub);
-      text-transform: uppercase;
+    .title-group .sub {
+      font-size: 0.8rem;
+      color: var(--muted);
       margin-top: 2px;
     }
 
-    .badge-real {
-      background: rgba(24, 184, 120, 0.14);
-      border: 1px solid rgba(24, 184, 120, 0.35);
-      color: #4ce0a1;
-      font-size: 10px;
-      font-weight: 700;
-      padding: 5px 8px;
-      border-radius: 8px;
-      line-height: 1.15;
-      text-align: center;
-    }
-
-    .clock-box {
-      text-align: right;
-    }
-
-    .clock-time {
-      font-size: 14px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      color: var(--text-main);
-    }
-
-    .clock-tz {
-      font-size: 10px;
-      color: var(--text-sub);
-    }
-
-    /* Pair & Price Bar */
-    .pair-bar {
+    .controls {
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .pair-left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .flags {
-      display: flex;
-      flex-direction: column;
-      font-size: 15px;
-      line-height: 1;
-      gap: 2px;
-    }
-
-    .feed-tag {
-      font-size: 11px;
-      color: #4ce0a1;
-      display: flex;
-      align-items: center;
-      gap: 5px;
-    }
-
-    .dot-green {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #4ce0a1;
-    }
-
-    .pair-select-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-top: 2px;
-    }
-
-    select.pair-select {
-      background: transparent;
-      color: #fff;
-      border: none;
-      font-size: 17px;
-      font-weight: 800;
-      cursor: pointer;
-      outline: none;
-    }
-
-    select.pair-select option {
-      background: var(--bg-card-2);
-      color: #fff;
-    }
-
-    .tag-mini {
-      background: rgba(24, 184, 120, 0.16);
-      color: #4ce0a1;
-      border: 1px solid rgba(24, 184, 120, 0.35);
-      font-size: 10px;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 6px;
-    }
-
-    .price-box {
-      background: var(--bg-card-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 12px;
-      font-size: 15px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      color: #e6ebf5;
-    }
-
-    /* Timeframe Tabs */
-    .tf-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-      background: #111319;
-      padding: 5px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
     .tf-btn {
-      background: transparent;
-      color: var(--text-sub);
-      border: none;
+      background: #1f222c;
+      color: var(--muted);
+      border: 1px solid var(--card-border);
+      padding: 7px 12px;
       border-radius: 8px;
-      padding: 8px 0;
-      font-size: 13px;
-      font-weight: 700;
+      font-size: 0.85rem;
+      font-weight: 600;
       cursor: pointer;
-      transition: 0.15s ease;
     }
 
     .tf-btn.active {
       background: var(--accent);
-      color: #111;
-    }
-
-    /* Scan Centerpiece */
-    .scan-section {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 14px 8px 6px;
-      gap: 14px;
-    }
-
-    .scan-ring {
-      position: relative;
-      width: 196px;
-      height: 196px;
-      border-radius: 50%;
-      display: grid;
-      place-items: center;
-      background: radial-gradient(circle, rgba(255, 152, 0, 0.12) 0%, rgba(255, 152, 0, 0.01) 70%);
-    }
-
-    .scan-ring::before {
-      content: "";
-      position: absolute;
-      inset: 6px;
-      border-radius: 50%;
-      border: 1.5px dashed rgba(255, 152, 0, 0.35);
+      color: #0d0e12;
+      border-color: var(--accent);
     }
 
     .scan-btn {
-      width: 156px;
-      height: 156px;
-      border-radius: 50%;
-      border: 2px solid rgba(255, 204, 112, 0.45);
-      background: radial-gradient(circle at 35% 28%, #ffb84d 0%, #f5820d 65%, #d96700 100%);
-      box-shadow: 0 0 36px rgba(255, 152, 0, 0.38), inset 0 2px 8px rgba(255, 255, 255, 0.35);
-      color: #12100e;
+      background: var(--accent);
+      color: #0d0e12;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 700;
       cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transition: transform 0.12s ease, filter 0.15s ease;
-    }
-
-    .scan-btn:active {
-      transform: scale(0.96);
     }
 
     .scan-btn:disabled {
-      filter: grayscale(0.35);
-      cursor: not-allowed;
+      opacity: 0.6;
     }
 
-    .scan-btn svg {
-      width: 28px;
-      height: 28px;
-      stroke: #12100e;
-      stroke-width: 2.2;
-      fill: none;
+    .grid-top {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
     }
 
-    .scan-btn span {
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: 1px;
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 12px;
     }
 
-    .status-line {
-      font-size: 13px;
-      font-weight: 600;
-      color: #d6dbe8;
-      text-align: center;
-      min-height: 20px;
+    .stat-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 4px;
     }
 
-    /* Stepper */
-    .stepper-wrap {
-      width: 100%;
-      padding: 4px 6px 0;
+    .stat-value {
+      font-size: 1.15rem;
+      font-weight: 700;
     }
 
-    .stepper-track {
-      position: relative;
+    .badge-buy {
+      color: var(--green);
+    }
+
+    .badge-sell {
+      color: var(--red);
+    }
+
+    .badge-wait {
+      color: var(--accent);
+    }
+
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+
+    .chart-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
       margin-bottom: 8px;
+      font-size: 0.85rem;
+      color: var(--muted);
     }
 
-    .stepper-track::before {
-      content: "";
-      position: absolute;
-      left: 8%;
-      right: 8%;
-      top: 50%;
-      height: 2px;
-      background: rgba(255, 152, 0, 0.25);
-      transform: translateY(-50%);
-      z-index: 0;
+    canvas {
+      width: 100%;
+      height: 360px;
+      display: block;
+      background: #0f1116;
+      border-radius: 8px;
     }
 
-    .step-node {
-      position: relative;
-      z-index: 1;
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: #242834;
-      border: 2px solid rgba(255, 152, 0, 0.45);
-    }
-
-    .step-node.done {
-      background: var(--accent);
-      border-color: var(--accent);
-    }
-
-    .step-node.active {
-      width: 18px;
-      height: 18px;
-      background: #14161d;
-      border: 3px solid var(--accent);
-      box-shadow: 0 0 10px rgba(255, 152, 0, 0.65);
-    }
-
-    .step-labels {
-      display: flex;
-      justify-content: space-between;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.6px;
-      color: var(--text-sub);
-    }
-
-    .step-labels .active-txt {
-      color: var(--accent);
-    }
-
-    .sub-caption {
-      font-size: 11px;
-      color: var(--text-sub);
-      text-align: center;
-    }
-
-    /* Signal Card */
-    .signal-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .signal-dir-group {
-      display: flex;
-      align-items: center;
+    .plan-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 12px;
     }
 
-    .dir-icon {
-      width: 44px;
-      height: 44px;
-      border-radius: 12px;
-      display: grid;
-      place-items: center;
-      font-size: 20px;
-      font-weight: 800;
+    @media (max-width: 680px) {
+      .plan-grid {
+        grid-template-columns: 1fr;
+      }
+      canvas {
+        height: 280px;
+      }
     }
 
-    .dir-icon.put {
-      background: var(--red-bg);
-      color: var(--red);
-      border: 1px solid rgba(240, 68, 82, 0.3);
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 14px;
     }
 
-    .dir-icon.call {
-      background: var(--green-bg);
-      color: var(--green);
-      border: 1px solid rgba(24, 184, 120, 0.3);
-    }
-
-    .dir-icon.wait {
-      background: rgba(255, 152, 0, 0.14);
+    .panel h2 {
+      font-size: 0.95rem;
       color: var(--accent);
-      border: 1px solid rgba(255, 152, 0, 0.3);
-    }
-
-    .signal-title {
-      font-size: 22px;
-      font-weight: 800;
-      line-height: 1.1;
-    }
-
-    .signal-meta {
-      font-size: 12px;
-      color: var(--text-sub);
-      margin-top: 3px;
-    }
-
-    .timer-box {
-      text-align: right;
-    }
-
-    .timer-val {
-      font-size: 20px;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .timer-state {
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.8px;
-      color: var(--text-sub);
-    }
-
-    .metrics-3 {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-top: 12px;
-    }
-
-    .metric-cell {
-      background: var(--bg-card-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px 8px;
-      text-align: center;
-    }
-
-    .metric-lbl {
-      font-size: 10px;
-      color: var(--text-sub);
-      letter-spacing: 0.5px;
-    }
-
-    .metric-v {
-      font-size: 15px;
-      font-weight: 800;
-      margin-top: 3px;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .metric-sub {
-      font-size: 10px;
-      color: var(--text-sub);
-      margin-top: 2px;
-    }
-
-    .reason-bar {
-      margin-top: 10px;
-      background: #12141b;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 12px;
-      font-size: 12px;
-      color: #c8cedd;
-      text-align: center;
-    }
-
-    .action-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-top: 10px;
-    }
-
-    .btn-mark {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 10px;
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-
-    .btn-win {
-      background: var(--green-bg);
-      color: #52e6a8;
-      border-color: rgba(24, 184, 120, 0.35);
-    }
-
-    .btn-loss {
-      background: var(--red-bg);
-      color: #ff6b78;
-      border-color: rgba(240, 68, 82, 0.35);
-    }
-
-    /* Session Results */
-    .session-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
       margin-bottom: 10px;
     }
 
-    .session-title {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.8px;
-      color: var(--text-sub);
+    .level-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 0;
+      border-bottom: 1px solid #222530;
+      font-size: 0.9rem;
     }
 
-    .session-count {
-      font-size: 11px;
-      color: var(--text-sub);
+    .level-row:last-child {
+      border-bottom: none;
     }
 
-    .session-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
+    .fvg-list {
+      display: flex;
+      flex-direction: column;
       gap: 8px;
+      max-height: 200px;
+      overflow-y: auto;
     }
 
-    .res-box {
-      border-radius: 12px;
-      padding: 12px 6px;
+    .fvg-item {
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      background: #1d2029;
+      border-left: 4px solid var(--accent);
+    }
+
+    .fvg-bull {
+      border-left-color: var(--green);
+    }
+
+    .fvg-bear {
+      border-left-color: var(--red);
+    }
+
+    .status-bar {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 10px;
       text-align: center;
-      border: 1px solid var(--border);
-    }
-
-    .res-win {
-      background: rgba(24, 184, 120, 0.1);
-      border-color: rgba(24, 184, 120, 0.25);
-    }
-
-    .res-loss {
-      background: rgba(240, 68, 82, 0.1);
-      border-color: rgba(240, 68, 82, 0.25);
-    }
-
-    .res-rate {
-      background: rgba(255, 152, 0, 0.1);
-      border-color: rgba(255, 152, 0, 0.28);
-    }
-
-    .res-num {
-      font-size: 22px;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .res-win .res-num { color: #36d994; }
-    .res-loss .res-num { color: #f45b69; }
-    .res-rate .res-num { color: var(--accent); }
-
-    .res-lbl {
-      font-size: 10px;
-      font-weight: 700;
-      color: var(--text-sub);
-      letter-spacing: 0.6px;
-      margin-top: 2px;
-    }
-
-    .footer-note {
-      font-size: 11px;
-      color: var(--text-sub);
-      text-align: center;
-      margin-top: 2px;
-    }
-
-    .lock-screen {
-      text-align: center;
-      padding: 28px 16px;
-      display: none;
     }
   </style>
 </head>
 <body>
-  <div class="app" id="appRoot">
-    <!-- Access Guard -->
-    <div class="card lock-screen" id="lockScreen">
-      <div style="font-size: 28px; margin-bottom: 8px;">🔒</div>
-      <div style="font-weight: 700; margin-bottom: 6px;">จำกัดสิทธิ์ผู้ใช้งาน</div>
-      <div style="font-size: 12px; color: var(--text-sub);" id="lockDetail"></div>
+  <div class="container">
+    <div class="header">
+      <div class="title-group">
+        <h1>GC=F Gold Scanner &amp; FVG</h1>
+        <div class="sub" id="clockText">เวลาไทย (GMT+7): --:--:--</div>
+      </div>
+      <div class="controls">
+        <button class="tf-btn" data-tf="1m">1m</button>
+        <button class="tf-btn active" data-tf="5m">5m</button>
+        <button class="tf-btn" data-tf="15m">15m</button>
+        <button class="tf-btn" data-tf="60m">1h</button>
+        <button class="scan-btn" id="scanBtn">สแกนใหม่</button>
+      </div>
     </div>
 
-    <div id="mainContent" style="display:flex; flex-direction:column; gap:12px;">
-      <!-- Top Bar -->
-      <div class="card topbar">
-        <div class="brand">
-          <div class="brand-logo">Λ</div>
-          <div>
-            <div class="brand-title">UAE Scanner</div>
-            <div class="brand-sub">SIGNAL DESK</div>
-          </div>
-        </div>
-        <div class="badge-real">REAL<br/>MARKET</div>
-        <div class="clock-box">
-          <div class="clock-time" id="liveClock">--:--:--</div>
-          <div class="clock-tz">Thailand GMT+7</div>
-        </div>
+    <div class="grid-top">
+      <div class="stat-card">
+        <div class="stat-label">ราคาล่าสุด (GC=F)</div>
+        <div class="stat-value" id="priceVal">--</div>
       </div>
-
-      <!-- Pair Selector & Price -->
-      <div class="card pair-bar">
-        <div class="pair-left">
-          <div class="flags" id="pairFlags">🇪🇺<br/>🇺🇸</div>
-          <div>
-            <div class="feed-tag"><span class="dot-green"></span> Real Forex Spot • Live Feed</div>
-            <div class="pair-select-row">
-              <select class="pair-select" id="pairSelect">
-                <option value="EUR/USD">EUR/USD</option>
-                <option value="GBP/USD">GBP/USD</option>
-                <option value="USD/JPY">USD/JPY</option>
-                <option value="EUR/JPY">EUR/JPY</option>
-                <option value="AUD/USD">AUD/USD</option>
-              </select>
-              <span class="tag-mini">REAL</span>
-            </div>
-          </div>
-        </div>
-        <div class="price-box" id="latestPrice">1.09802</div>
+      <div class="stat-card">
+        <div class="stat-label">สัญญาณหลัก</div>
+        <div class="stat-value" id="signalVal">--</div>
       </div>
-
-      <!-- Timeframe Selector -->
-      <div class="tf-grid" id="tfGrid">
-        <button class="tf-btn active" data-tf="1min" data-label="1m">1m</button>
-        <button class="tf-btn" data-tf="3min" data-label="3m">3m</button>
-        <button class="tf-btn" data-tf="5min" data-label="5m">5m</button>
-        <button class="tf-btn" data-tf="15min" data-label="15m">15m</button>
+      <div class="stat-card">
+        <div class="stat-label">EMA 9 / 21</div>
+        <div class="stat-value" id="emaVal">--</div>
       </div>
-
-      <!-- Centerpiece SCAN & Stepper -->
-      <div class="scan-section">
-        <div class="scan-ring">
-          <button class="scan-btn" id="scanBtn" type="button">
-            <svg viewBox="0 0 24 24">
-              <rect x="6" y="6" width="12" height="12" rx="2" />
-              <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" />
-            </svg>
-            <span>SCAN</span>
-          </button>
-        </div>
-
-        <div class="status-line" id="statusLine">Ready to scan EUR/USD REAL • 1 min</div>
-
-        <div class="stepper-wrap">
-          <div class="stepper-track">
-            <div class="step-node active" id="node-0"></div>
-            <div class="step-node" id="node-1"></div>
-            <div class="step-node" id="node-2"></div>
-            <div class="step-node" id="node-3"></div>
-          </div>
-          <div class="step-labels">
-            <span id="lbl-0" class="active-txt">MARKET</span>
-            <span id="lbl-1">INDICATORS</span>
-            <span id="lbl-2">ANALYSIS</span>
-            <span id="lbl-3">SIGNAL</span>
-          </div>
-        </div>
-
-        <div class="sub-caption">Real-time Interbank Spot Feed • No OTC</div>
+      <div class="stat-card">
+        <div class="stat-label">RSI (14) / ATR (14)</div>
+        <div class="stat-value" id="rsiAtrVal">--</div>
       </div>
-
-      <!-- Active Signal Card -->
-      <div class="card">
-        <div class="signal-head">
-          <div class="signal-dir-group">
-            <div class="dir-icon wait" id="dirIcon">•</div>
-            <div>
-              <div class="signal-title" id="signalTitle">READY</div>
-              <div class="signal-meta" id="signalMeta">Tap SCAN • EUR/USD REAL • 1 min</div>
-            </div>
-          </div>
-          <div class="timer-box">
-            <div class="timer-val" id="countdownVal">00:05</div>
-            <div class="timer-state" id="countdownState">STANDBY</div>
-          </div>
-        </div>
-
-        <div class="metrics-3">
-          <div class="metric-cell">
-            <div class="metric-lbl">ENTRY</div>
-            <div class="metric-v" id="entryTime">--:--:--</div>
-            <div class="metric-sub">Thailand GMT+7</div>
-          </div>
-          <div class="metric-cell">
-            <div class="metric-lbl">CONFIDENCE</div>
-            <div class="metric-v" id="confidenceVal">--%</div>
-            <div class="metric-sub" id="rsiSub">RSI --</div>
-          </div>
-          <div class="metric-cell">
-            <div class="metric-lbl">MARTINGALE</div>
-            <div class="metric-v" id="martingaleVal">1 step</div>
-            <div class="metric-sub">Next candle</div>
-          </div>
-        </div>
-
-        <div class="reason-bar" id="reasonBar">
-          กดปุ่ม SCAN เพื่อดึงข้อมูล 50 แท่งและประเมิน 6 อินดิเคเตอร์
-        </div>
-
-        <div class="action-row">
-          <button class="btn-mark btn-win" id="markWinBtn" type="button">✓ MARK WIN</button>
-          <button class="btn-mark btn-loss" id="markLossBtn" type="button">✕ MARK LOSS</button>
-        </div>
-      </div>
-
-      <!-- Session Results -->
-      <div class="card">
-        <div class="session-top">
-          <div class="session-title">SESSION RESULTS</div>
-          <div class="session-count" id="closedCount">0 closed signals</div>
-        </div>
-        <div class="session-grid">
-          <div class="res-box res-win">
-            <div class="res-num" id="winsNum">0</div>
-            <div class="res-lbl">WINS</div>
-          </div>
-          <div class="res-box res-loss">
-            <div class="res-num" id="lossesNum">0</div>
-            <div class="res-lbl">LOSSES</div>
-          </div>
-          <div class="res-box res-rate">
-            <div class="res-num" id="winRateNum">0%</div>
-            <div class="res-lbl">WIN RATE</div>
-          </div>
-        </div>
-      </div>
-
-      <div class="footer-note">Real market price action scanner • Trade responsibly</div>
     </div>
+
+    <div class="chart-card">
+      <div class="chart-header">
+        <span id="chartTitle">กราฟแท่งเทียน GC=F (5m) • โซนสีเขียว = Bullish FVG / สีแดง = Bearish FVG</span>
+        <span id="dataSourceText">แหล่งข้อมูล: Yahoo Finance</span>
+      </div>
+      <canvas id="chartCanvas"></canvas>
+    </div>
+
+    <div class="plan-grid">
+      <div class="panel">
+        <h2>แผนการเทรด (Entry / SL / TP)</h2>
+        <div class="level-row"><span>ทิศทาง</span><strong id="planDir">--</strong></div>
+        <div class="level-row"><span>Entry</span><strong id="planEntry">--</strong></div>
+        <div class="level-row"><span>Stop Loss (1.5× ATR)</span><strong id="planSL" class="badge-sell">--</strong></div>
+        <div class="level-row"><span>TP 1 (RR 1:1)</span><strong id="planTP1" class="badge-buy">--</strong></div>
+        <div class="level-row"><span>TP 2 (RR 1:2)</span><strong id="planTP2" class="badge-buy">--</strong></div>
+      </div>
+
+      <div class="panel">
+        <h2>โซน FVG ล่าสุด (Fair Value Gaps)</h2>
+        <div class="fvg-list" id="fvgList">
+          <div class="fvg-item">กำลังรอข้อมูล...</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="status-bar" id="statusBar">พร้อมทำงาน • กดปุ่ม "สแกนใหม่" เพื่ออัปเดตราคาล่าสุด</div>
   </div>
 
   <script>
-// === ใส่ API KEY ตรงนี้ ===
-const API_KEY = "4cf8926373f6418b9cbf88c4c8ae7f32";
-// === ใส่ API KEY ตรงนี้ ===
+    // =========================================================================
+    // CONFIG AREA - วาง API KEY ตรงนี้ถ้าต้องการต่อยอดภายหลัง (GC=F ไม่จำเป็นต้องใช้)
+    // =========================================================================
+    const API_KEY = "YOUR_API_KEY";
+    const ALLOWED_TELEGRAM_IDS = []; // เว้นว่าง = อนุญาตทุกคน
+    // =========================================================================
 
-    // ใส่ Telegram User ID ที่อนุญาต เช่น [123456789] (ปล่อย [] ว่างไว้เพื่อเปิดให้ใช้งานได้ทุกคน)
-    const ALLOWED_TELEGRAM_IDS = [8163991612];
-
-    const PAIR_FLAGS = {
-      "EUR/USD": "🇪🇺<br/>🇺🇸",
-      "GBP/USD": "🇬🇧<br/>🇺🇸",
-      "USD/JPY": "🇺🇸<br/>🇯🇵",
-      "EUR/JPY": "🇪🇺<br/>🇯🇵",
-      "AUD/USD": "🇦🇺<br/>🇺🇸",
-    };
-
-    const state = {
-      symbol: "EUR/USD",
-      interval: "1min",
-      tfLabel: "1m",
-      latestPrice: 1.09802,
-      wins: 0,
-      losses: 0,
-      scanning: false,
-      countdown: 5,
-      countdownTimer: null,
-    };
-
-    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-    if (tg) {
-      tg.ready();
-      tg.expand();
+    if (window.Telegram && window.Telegram.WebApp) {
+      window.Telegram.WebApp.ready();
+      window.Telegram.WebApp.expand();
     }
 
-    function checkAccess() {
-      if (!ALLOWED_TELEGRAM_IDS.length) return true;
-      const tgUserId = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : null;
-      if (tgUserId && ALLOWED_TELEGRAM_IDS.includes(tgUserId)) return true;
-
-      document.getElementById("mainContent").style.display = "none";
-      const lock = document.getElementById("lockScreen");
-      lock.style.display = "block";
-      document.getElementById("lockDetail").textContent = tgUserId
-        ? `Telegram ID (${tgUserId}) ไม่อยู่ในรายการที่ได้รับอนุญาต`
-        : "กรุณาเปิดใช้งานผ่านบัญชี Telegram ที่ได้รับอนุญาต";
-      return false;
-    }
-
-    function getBkkParts() {
-      const now = new Date();
-      const bkk = new Date(now.getTime() + (7 * 60 + now.getTimezoneOffset()) * 60000);
-      const hh = String(bkk.getHours()).padStart(2, "0");
-      const mm = String(bkk.getMinutes()).padStart(2, "0");
-      const ss = String(bkk.getSeconds()).padStart(2, "0");
-      return { hh, mm, ss, full: `${hh}:${mm}:${ss}` };
-    }
+    let currentTF = "5m";
+    let lastCandles = [];
 
     function updateClock() {
-      document.getElementById("liveClock").textContent = getBkkParts().full;
+      const now = new Date();
+      const thTime = now.toLocaleString("th-TH", {
+        timeZone: "Asia/Bangkok",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric"
+      });
+      document.getElementById("clockText").textContent = `เวลาไทย (GMT+7): ${thTime}`;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    document.querySelectorAll(".tf-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tf-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentTF = btn.dataset.tf;
+        scanMarket();
+      });
+    });
+
+    document.getElementById("scanBtn").addEventListener("click", scanMarket);
+
+    function getRangeForTF(tf) {
+      if (tf === "1m") return "1d";
+      if (tf === "5m") return "2d";
+      if (tf === "15m") return "5d";
+      return "1mo";
     }
 
-    function setStep(activeIdx) {
-      for (let i = 0; i < 4; i++) {
-        const node = document.getElementById(`node-${i}`);
-        const lbl = document.getElementById(`lbl-${i}`);
-        node.className = "step-node" + (i < activeIdx ? " done" : i === activeIdx ? " active" : "");
-        lbl.className = i === activeIdx ? "active-txt" : "";
+    async function fetchYahooGCF(tf) {
+      const range = getRangeForTF(tf);
+      const targetUrl = `https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=${tf}&range=${range}`;
+      const proxies = [
+        `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`
+      ];
+
+      for (const url of proxies) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const json = await res.json();
+          const result = json.chart && json.chart.result && json.chart.result[0];
+          if (!result || !result.timestamp) continue;
+
+          const q = result.indicators.quote[0];
+          const candles = [];
+          for (let i = 0; i < result.timestamp.length; i++) {
+            if (q.open[i] == null || q.high[i] == null || q.low[i] == null || q.close[i] == null) continue;
+            candles.push({
+              time: result.timestamp[i] * 1000,
+              open: q.open[i],
+              high: q.high[i],
+              low: q.low[i],
+              close: q.close[i]
+            });
+          }
+          if (candles.length >= 30) {
+            return { candles, source: "Yahoo Finance (GC=F)" };
+          }
+        } catch (err) {
+          console.warn("Proxy failed:", url, err);
+        }
       }
+      throw new Error("ไม่สามารถดึงข้อมูลจาก Yahoo Finance ผ่าน Proxy ได้ในขณะนี้");
     }
 
     function calcEMA(values, period) {
       const k = 2 / (period + 1);
-      const out = [values[0]];
+      const ema = [];
+      let prev = values[0];
+      ema.push(prev);
       for (let i = 1; i < values.length; i++) {
-        out.push(values[i] * k + out[i - 1] * (1 - k));
+        prev = values[i] * k + prev * (1 - k);
+        ema.push(prev);
       }
-      return out;
+      return ema;
     }
 
-    function calcRSI(closes, period = 14) {
+    function calcRSI(values, period = 14) {
       let gains = 0;
       let losses = 0;
       for (let i = 1; i <= period; i++) {
-        const diff = closes[i] - closes[i - 1];
+        const diff = values[i] - values[i - 1];
         if (diff >= 0) gains += diff;
-        else losses += Math.abs(diff);
+        else losses -= diff;
       }
       let avgGain = gains / period;
       let avgLoss = losses / period;
-      for (let i = period + 1; i < closes.length; i++) {
-        const diff = closes[i] - closes[i - 1];
-        const g = diff > 0 ? diff : 0;
-        const l = diff < 0 ? Math.abs(diff) : 0;
-        avgGain = (avgGain * (period - 1) + g) / period;
-        avgLoss = (avgLoss * (period - 1) + l) / period;
+      for (let i = period + 1; i < values.length; i++) {
+        const diff = values[i] - values[i - 1];
+        avgGain = (avgGain * (period - 1) + (diff > 0 ? diff : 0)) / period;
+        avgLoss = (avgLoss * (period - 1) + (diff < 0 ? -diff : 0)) / period;
       }
       if (avgLoss === 0) return 100;
       const rs = avgGain / avgLoss;
       return 100 - 100 / (1 + rs);
     }
 
-    function calcMACD(closes) {
-      const ema12 = calcEMA(closes, 12);
-      const ema26 = calcEMA(closes, 26);
-      const macdLine = closes.map((_, idx) => ema12[idx] - ema26[idx]);
-      const signalLine = calcEMA(macdLine, 9);
-      const lastIdx = closes.length - 1;
-      return macdLine[lastIdx] - signalLine[lastIdx];
+    function calcATR(candles, period = 14) {
+      const trs = [];
+      for (let i = 1; i < candles.length; i++) {
+        const c = candles[i];
+        const prevClose = candles[i - 1].close;
+        const tr = Math.max(
+          c.high - c.low,
+          Math.abs(c.high - prevClose),
+          Math.abs(c.low - prevClose)
+        );
+        trs.push(tr);
+      }
+      let atr = trs.slice(0, period).reduce((a, b) => a + b, 0) / period;
+      for (let i = period; i < trs.length; i++) {
+        atr = (atr * (period - 1) + trs[i]) / period;
+      }
+      return atr;
     }
 
-    function calcBollinger(closes, period = 20, mult = 2) {
-      const slice = closes.slice(-period);
-      const mean = slice.reduce((a, b) => a + b, 0) / slice.length;
-      const variance = slice.reduce((acc, v) => acc + Math.pow(v - mean, 2), 0) / slice.length;
-      const sd = Math.sqrt(variance);
-      return { upper: mean + mult * sd, mid: mean, lower: mean - mult * sd };
-    }
-
-    function calcParabolicSAR(highs, lows) {
-      let af = 0.02;
-      const maxAf = 0.2;
-      let isLong = highs[1] > highs[0];
-      let sar = isLong ? lows[0] : highs[0];
-      let ep = isLong ? highs[1] : lows[1];
-
-      for (let i = 2; i < highs.length; i++) {
-        sar = sar + af * (ep - sar);
-        if (isLong) {
-          sar = Math.min(sar, lows[i - 1], lows[i - 2]);
-          if (lows[i] < sar) {
-            isLong = false;
-            sar = ep;
-            ep = lows[i];
-            af = 0.02;
-          } else if (highs[i] > ep) {
-            ep = highs[i];
-            af = Math.min(maxAf, af + 0.02);
-          }
-        } else {
-          sar = Math.max(sar, highs[i - 1], highs[i - 2]);
-          if (highs[i] > sar) {
-            isLong = true;
-            sar = ep;
-            ep = highs[i];
-            af = 0.02;
-          } else if (lows[i] < ep) {
-            ep = lows[i];
-            af = Math.min(maxAf, af + 0.02);
-          }
+    function detectFVG(candles) {
+      const zones = [];
+      for (let i = 2; i < candles.length; i++) {
+        const c0 = candles[i - 2];
+        const c2 = candles[i];
+        // Bullish FVG: Low ของแท่งปัจจุบันสูงกว่า High ของ 2 แท่งก่อน
+        if (c2.low > c0.high) {
+          zones.push({
+            type: "BULL",
+            startIndex: i - 2,
+            top: c2.low,
+            bottom: c0.high,
+            time: c2.time
+          });
+        }
+        // Bearish FVG: High ของแท่งปัจจุบันต่ำกว่า Low ของ 2 แท่งก่อน
+        else if (c2.high < c0.low) {
+          zones.push({
+            type: "BEAR",
+            startIndex: i - 2,
+            top: c0.low,
+            bottom: c2.high,
+            time: c2.time
+          });
         }
       }
-      return { isLong, sar };
+      return zones;
     }
 
-    function calcZigZagBias(closes) {
-      const recent = closes.slice(-10);
-      const minV = Math.min(...recent);
-      const maxV = Math.max(...recent);
-      const lastV = recent[recent.length - 1];
-      if (maxV === minV) return 0;
-      const pos = (lastV - minV) / (maxV - minV);
-      if (pos > 0.78) return -1; // ใกล้ยอด Swing High -> ระวังย่อลง
-      if (pos < 0.22) return 1;  // ใกล้ฐาน Swing Low -> ระวังดีดขึ้น
-      return pos > 0.5 ? 0.5 : -0.5;
+    function formatPrice(val) {
+      return Number(val).toFixed(2);
     }
 
-    function scoreIndicators(candles) {
-      const closes = candles.map((c) => parseFloat(c.close));
-      const highs = candles.map((c) => parseFloat(c.high));
-      const lows = candles.map((c) => parseFloat(c.low));
-      const lastPrice = closes[closes.length - 1];
+    function formatTimeTH(ms) {
+      return new Date(ms).toLocaleTimeString("th-TH", {
+        timeZone: "Asia/Bangkok",
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+    }
 
-      // 1. EMA 9/21
-      const ema9Arr = calcEMA(closes, 9);
-      const ema21Arr = calcEMA(closes, 21);
-      const ema9 = ema9Arr[ema9Arr.length - 1];
-      const ema21 = ema21Arr[ema21Arr.length - 1];
-      const sEma = ema9 > ema21 ? 1 : ema9 < ema21 ? -1 : 0;
+    function drawChart(candles, fvgs, plan) {
+      const canvas = document.getElementById("chartCanvas");
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
 
-      // 2. RSI 14
-      const rsi = calcRSI(closes, 14);
-      const sRsi = rsi >= 70 ? -1 : rsi <= 30 ? 1 : rsi > 52 ? 0.5 : rsi < 48 ? -0.5 : 0;
+      const width = rect.width;
+      const height = rect.height;
+      const padRight = 68;
+      const padTop = 16;
+      const padBottom = 24;
 
-      // 3. MACD
-      const hist = calcMACD(closes);
-      const sMacd = hist > 0 ? 1 : hist < 0 ? -1 : 0;
+      const visibleCount = Math.min(70, candles.length);
+      const startIdx = candles.length - visibleCount;
+      const data = candles.slice(startIdx);
 
-      // 4. Parabolic SAR
-      const psar = calcParabolicSAR(highs, lows);
-      const sSar = psar.isLong ? 1 : -1;
+      let minPrice = Math.min(...data.map((c) => c.low), plan.sl, plan.tp2);
+      let maxPrice = Math.max(...data.map((c) => c.high), plan.sl, plan.tp2);
+      const margin = (maxPrice - minPrice) * 0.08 || 1;
+      minPrice -= margin;
+      maxPrice += margin;
 
-      // 5. Bollinger Bands (20, 2)
-      const bb = calcBollinger(closes, 20, 2);
-      const sBb = lastPrice >= bb.upper ? -1 : lastPrice <= bb.lower ? 1 : lastPrice > bb.mid ? 0.5 : -0.5;
+      const plotW = width - padRight - 10;
+      const plotH = height - padTop - padBottom;
+      const stepX = plotW / visibleCount;
 
-      // 6. ZigZag
-      const sZz = calcZigZagBias(closes);
+      const priceToY = (p) => padTop + ((maxPrice - p) / (maxPrice - minPrice)) * plotH;
 
-      const totalScore = sEma + sRsi + sMacd + sSar + sBb + sZz;
-      const callScore = Math.max(0, totalScore);
-      const putScore = Math.max(0, -totalScore);
+      ctx.clearRect(0, 0, width, height);
 
-      let direction = "WAIT";
-      let reason = "สัญญาณ 6 อินดิเคเตอร์ยังไม่ชัดเจน แนะนำรอดูจังหวะ";
-
-      if (putScore >= callScore && totalScore <= -1.5) {
-        direction = "PUT";
-        reason = rsi >= 70
-          ? `RSI(${Math.round(rsi)}) overbought zone, bearish rejection`
-          : `6-indicator score favors PUT (${totalScore.toFixed(1)}), bearish pressure`;
-      } else if (callScore > putScore && totalScore >= 1.5) {
-        direction = "CALL";
-        reason = rsi <= 30
-          ? `RSI(${Math.round(rsi)}) oversold zone, bullish bounce`
-          : `6-indicator score favors CALL (+${totalScore.toFixed(1)}), bullish momentum`;
+      // Grid lines
+      ctx.strokeStyle = "#1f232e";
+      ctx.lineWidth = 1;
+      ctx.font = "11px -apple-system, sans-serif";
+      ctx.fillStyle = "#8b92a5";
+      for (let i = 0; i <= 5; i++) {
+        const p = minPrice + ((maxPrice - minPrice) * i) / 5;
+        const y = priceToY(p);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width - padRight, y);
+        ctx.stroke();
+        ctx.fillText(formatPrice(p), width - padRight + 6, y + 4);
       }
 
-      const rawPct = Math.min(96, Math.max(54, Math.round(55 + Math.abs(totalScore) * 6.5)));
-      return {
-        lastPrice,
-        direction,
-        confidence: rawPct,
-        rsi: Math.round(rsi),
-        reason,
-      };
-    }
+      // Draw FVG Zones (latest 8 visible)
+      const recentFVGs = fvgs.filter((z) => z.startIndex >= startIdx - 5).slice(-8);
+      recentFVGs.forEach((z) => {
+        const x = Math.max(0, (z.startIndex - startIdx) * stepX);
+        const yTop = priceToY(z.top);
+        const yBot = priceToY(z.bottom);
+        ctx.fillStyle = z.type === "BULL" ? "rgba(0, 230, 118, 0.16)" : "rgba(255, 82, 82, 0.16)";
+        ctx.fillRect(x, yTop, width - padRight - x, Math.max(2, yBot - yTop));
+        ctx.strokeStyle = z.type === "BULL" ? "rgba(0, 230, 118, 0.45)" : "rgba(255, 82, 82, 0.45)";
+        ctx.strokeRect(x, yTop, width - padRight - x, Math.max(2, yBot - yTop));
+      });
 
-    function startCountdown(seconds = 5) {
-      clearInterval(state.countdownTimer);
-      state.countdown = seconds;
-      const valEl = document.getElementById("countdownVal");
-      const stateEl = document.getElementById("countdownState");
-      stateEl.textContent = "ENTRY WINDOW";
-      stateEl.style.color = "#4ce0a1";
+      // Draw Candles
+      const bodyW = Math.max(3, stepX * 0.62);
+      data.forEach((c, idx) => {
+        const xCenter = idx * stepX + stepX / 2;
+        const isUp = c.close >= c.open;
+        const color = isUp ? "#00e676" : "#ff5252";
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
 
-      const renderTick = () => {
-        valEl.textContent = `00:${String(Math.max(0, state.countdown)).padStart(2, "0")}`;
-      };
-      renderTick();
+        // Wick
+        ctx.beginPath();
+        ctx.moveTo(xCenter, priceToY(c.high));
+        ctx.lineTo(xCenter, priceToY(c.low));
+        ctx.stroke();
 
-      state.countdownTimer = setInterval(() => {
-        state.countdown -= 1;
-        renderTick();
-        if (state.countdown <= 0) {
-          clearInterval(state.countdownTimer);
-          stateEl.textContent = "EXPIRED";
-          stateEl.style.color = "var(--text-sub)";
-        }
-      }, 1000);
-    }
+        // Body
+        const yOpen = priceToY(c.open);
+        const yClose = priceToY(c.close);
+        const top = Math.min(yOpen, yClose);
+        const h = Math.max(1.5, Math.abs(yClose - yOpen));
+        ctx.fillRect(xCenter - bodyW / 2, top, bodyW, h);
+      });
 
-    async function runScan() {
-      if (state.scanning) return;
-      if (!API_KEY || API_KEY === "YOUR_API_KEY") {
-        document.getElementById("statusLine").textContent = "กรุณาใส่ API_KEY ในไฟล์ index.html ก่อนสแกน";
-        return;
+      // Draw Entry / SL / TP Lines
+      function drawHLine(price, color, label) {
+        const y = priceToY(price);
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width - padRight, y);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = color;
+        ctx.fillRect(width - padRight + 2, y - 9, padRight - 4, 18);
+        ctx.fillStyle = "#0d0e12";
+        ctx.font = "bold 10px -apple-system, sans-serif";
+        ctx.fillText(label, width - padRight + 5, y + 3);
       }
 
-      state.scanning = true;
+      drawHLine(plan.entry, "#ff9800", `E ${formatPrice(plan.entry)}`);
+      drawHLine(plan.sl, "#ff5252", `SL ${formatPrice(plan.sl)}`);
+      drawHLine(plan.tp1, "#00e676", `T1 ${formatPrice(plan.tp1)}`);
+      drawHLine(plan.tp2, "#00c853", `T2 ${formatPrice(plan.tp2)}`);
+    }
+
+    async function scanMarket() {
       const btn = document.getElementById("scanBtn");
+      const statusBar = document.getElementById("statusBar");
       btn.disabled = true;
+      btn.textContent = "กำลังสแกน...";
+      statusBar.textContent = `กำลังดึงข้อมูล GC=F (${currentTF})...`;
 
       try {
-        setStep(0);
-        document.getElementById("statusLine").textContent = `Fetching 50 candles for ${state.symbol} (${state.tfLabel})...`;
+        const { candles, source } = await fetchYahooGCF(currentTF);
+        lastCandles = candles;
+        const closes = candles.map((c) => c.close);
+        const lastPrice = closes[closes.length - 1];
+        const ema9 = calcEMA(closes, 9);
+        const ema21 = calcEMA(closes, 21);
+        const lastEma9 = ema9[ema9.length - 1];
+        const lastEma21 = ema21[ema21.length - 1];
+        const rsi = calcRSI(closes, 14);
+        const atr = calcATR(candles, 14);
+        const fvgs = detectFVG(candles);
 
-        const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(state.symbol)}&interval=${state.interval}&outputsize=50&apikey=${encodeURIComponent(API_KEY)}`;
-        const res = await fetch(url);
-        const data = await res.json();
+        const isBull = lastEma9 > lastEma21 && rsi >= 48;
+        const isBear = lastEma9 < lastEma21 && rsi <= 52;
+        const dir = isBull ? "BUY" : isBear ? "SELL" : "WAIT";
 
-        if (!data.values || !Array.isArray(data.values) || data.values.length < 25) {
-          throw new Error(data.message || "ไม่สามารถดึงข้อมูลราคาจาก Twelve Data ได้");
-        }
+        const risk = atr * 1.5;
+        const sl = dir === "SELL" ? lastPrice + risk : lastPrice - risk;
+        const tp1 = dir === "SELL" ? lastPrice - risk : lastPrice + risk;
+        const tp2 = dir === "SELL" ? lastPrice - risk * 2 : lastPrice + risk * 2;
+        const plan = { dir, entry: lastPrice, sl, tp1, tp2 };
 
-        setStep(1);
-        document.getElementById("statusLine").textContent = "Calculating EMA, RSI, MACD, SAR, BB & ZigZag...";
-        await new Promise((r) => setTimeout(r, 220));
+        // Update UI
+        document.getElementById("priceVal").textContent = formatPrice(lastPrice);
+        const sigEl = document.getElementById("signalVal");
+        sigEl.textContent = dir === "BUY" ? "BUY (ขาขึ้น)" : dir === "SELL" ? "SELL (ขาลง)" : "WAIT (รอเลือกทาง)";
+        sigEl.className = "stat-value " + (dir === "BUY" ? "badge-buy" : dir === "SELL" ? "badge-sell" : "badge-wait");
 
-        setStep(2);
-        document.getElementById("statusLine").textContent = "Evaluating multi-indicator confluence...";
-        const candles = data.values.slice().reverse();
-        const analysis = scoreIndicators(candles);
-        await new Promise((r) => setTimeout(r, 220));
+        document.getElementById("emaVal").textContent = `${formatPrice(lastEma9)} / ${formatPrice(lastEma21)}`;
+        document.getElementById("rsiAtrVal").textContent = `${rsi.toFixed(1)} / ${atr.toFixed(2)}`;
+        document.getElementById("chartTitle").textContent = `กราฟแท่งเทียน GC=F (${currentTF}) • เขียว = Bullish FVG / แดง = Bearish FVG`;
+        document.getElementById("dataSourceText").textContent = `แหล่งข้อมูล: ${source}`;
 
-        setStep(3);
-        const decimals = state.symbol.includes("JPY") ? 3 : 5;
-        state.latestPrice = analysis.lastPrice;
-        document.getElementById("latestPrice").textContent = analysis.lastPrice.toFixed(decimals);
+        document.getElementById("planDir").textContent = dir;
+        document.getElementById("planDir").className = dir === "BUY" ? "badge-buy" : dir === "SELL" ? "badge-sell" : "badge-wait";
+        document.getElementById("planEntry").textContent = formatPrice(lastPrice);
+        document.getElementById("planSL").textContent = formatPrice(sl);
+        document.getElementById("planTP1").textContent = formatPrice(tp1);
+        document.getElementById("planTP2").textContent = formatPrice(tp2);
 
-        const iconEl = document.getElementById("dirIcon");
-        const titleEl = document.getElementById("signalTitle");
-        if (analysis.direction === "PUT") {
-          iconEl.className = "dir-icon put";
-          iconEl.textContent = "↓";
-          titleEl.textContent = "PUT";
-          titleEl.style.color = "var(--red)";
-        } else if (analysis.direction === "CALL") {
-          iconEl.className = "dir-icon call";
-          iconEl.textContent = "↑";
-          titleEl.textContent = "CALL";
-          titleEl.style.color = "var(--green)";
+        const fvgList = document.getElementById("fvgList");
+        const latestFVGs = fvgs.slice(-10).reverse();
+        if (latestFVGs.length === 0) {
+          fvgList.innerHTML = `<div class="fvg-item">ยังไม่พบโซน FVG ในช่วงแท่งล่าสุด</div>`;
         } else {
-          iconEl.className = "dir-icon wait";
-          iconEl.textContent = "•";
-          titleEl.textContent = "WAIT";
-          titleEl.style.color = "var(--accent)";
+          fvgList.innerHTML = latestFVGs
+            .map((z) => {
+              const cls = z.type === "BULL" ? "fvg-bull" : "fvg-bear";
+              const label = z.type === "BULL" ? "Bullish FVG (แนวรับ)" : "Bearish FVG (แนวต้าน)";
+              return `<div class="fvg-item ${cls}"><strong>${label}</strong> • ${formatTimeTH(z.time)} น.<br>โซน: ${formatPrice(z.bottom)} - ${formatPrice(z.top)}</div>`;
+            })
+            .join("");
         }
 
-        document.getElementById("signalMeta").textContent = `Lower/Higher • ${state.symbol} REAL • ${state.tfLabel}`;
-        document.getElementById("entryTime").textContent = getBkkParts().full;
-        document.getElementById("confidenceVal").textContent = `${analysis.confidence}%`;
-        document.getElementById("rsiSub").textContent = `RSI ${analysis.rsi}`;
-        document.getElementById("martingaleVal").textContent = "1 step";
-        document.getElementById("reasonBar").textContent = analysis.reason;
-        document.getElementById("statusLine").textContent = `Signal ready: ${analysis.direction} on ${state.symbol} REAL • ${state.tfLabel}`;
-
-        startCountdown(5);
+        drawChart(candles, fvgs, plan);
+        statusBar.textContent = `อัปเดตสำเร็จเวลา ${formatTimeTH(Date.now())} น. (${candles.length} แท่ง)`;
       } catch (err) {
-        document.getElementById("statusLine").textContent = `Error: ${err.message}`;
-        document.getElementById("reasonBar").textContent = `เกิดข้อผิดพลาด: ${err.message}`;
+        statusBar.textContent = `ผิดพลาด: ${err.message}`;
       } finally {
-        state.scanning = false;
         btn.disabled = false;
+        btn.textContent = "สแกนใหม่";
       }
     }
 
-    function updateSessionUI() {
-      const closed = state.wins + state.losses;
-      const rate = closed > 0 ? Math.round((state.wins / closed) * 100) : 0;
-      document.getElementById("winsNum").textContent = state.wins;
-      document.getElementById("lossesNum").textContent = state.losses;
-      document.getElementById("winRateNum").textContent = `${rate}%`;
-      document.getElementById("closedCount").textContent = `${closed} closed signals`;
-    }
-
-    document.getElementById("pairSelect").addEventListener("change", (e) => {
-      state.symbol = e.target.value;
-      document.getElementById("pairFlags").innerHTML = PAIR_FLAGS[state.symbol] || "💱";
-      document.getElementById("statusLine").textContent = `Ready to scan ${state.symbol} REAL • ${state.tfLabel}`;
+    window.addEventListener("resize", () => {
+      if (lastCandles.length > 0) scanMarket();
     });
 
-    document.querySelectorAll(".tf-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".tf-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        state.interval = btn.dataset.tf;
-        state.tfLabel = btn.dataset.label;
-        document.getElementById("statusLine").textContent = `Ready to scan ${state.symbol} REAL • ${state.tfLabel}`;
-      });
-    });
-
-    document.getElementById("scanBtn").addEventListener("click", runScan);
-
-    document.getElementById("markWinBtn").addEventListener("click", () => {
-      state.wins += 1;
-      updateSessionUI();
-    });
-
-    document.getElementById("markLossBtn").addEventListener("click", () => {
-      state.losses += 1;
-      updateSessionUI();
-    });
-
-    if (checkAccess()) {
-      updateClock();
-      setInterval(updateClock, 1000);
-      updateSessionUI();
-    }
+    scanMarket();
   </script>
 </body>
 </html>
